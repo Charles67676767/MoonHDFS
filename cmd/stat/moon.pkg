@@ -3,6 +3,7 @@ supported_targets = "native"
 pkgtype(kind: "executable")
 
 import {
+  "charles67676767/moonhdfs/ipc",
   "charles67676767/moonhdfs/client",
   "charles67676767/moonhdfs/config",
   "moonbitlang/core/env",

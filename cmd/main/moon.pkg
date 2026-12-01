@@ -1,1 +1,8 @@
+import {
+  "charles67676767/moonhdfs/config",
+  "charles67676767/moonhdfs/ipc",
+  "charles67676767/moonhdfs/namenode",
+  "charles67676767/moonhdfs/checksum",
+}
+
 pkgtype(kind: "executable")

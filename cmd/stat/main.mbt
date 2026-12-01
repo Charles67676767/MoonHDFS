@@ -1,5 +1,19 @@
 ///|
 async fn main {
+  stat_file() catch {
+    @ipc.Remote(exception, message, fatal~) => {
+      println("HDFS error: \{exception}: \{message} (fatal=\{fatal})")
+      @env.exit(1)
+    }
+    error => {
+      println("HDFS request failed: \{error}")
+      @env.exit(1)
+    }
+  }
+}
+
+///|
+async fn stat_file() -> Unit {
   let args = @env.args()
   if args.length() != 3 {
     println(
