@@ -47,6 +47,9 @@ class Cluster:
         self.env = os.environ.copy()
         self.env.pop("HADOOP_USER_NAME", None)
         self.env.update(HADOOP_HEAPSIZE_MAX="256m", HADOOP_OPTS="-Djava.net.preferIPv4Stack=true")
+        client_runtime = self.root / "runtime-client"
+        client_runtime.mkdir()
+        self.env.update(HADOOP_PID_DIR=str(client_runtime), HADOOP_LOG_DIR=str(client_runtime))
         common = {
             "dfs.namenode.name.dir": (self.root / "name").as_uri(),
             "dfs.namenode.http-address": f"127.0.0.1:{port()}",
@@ -93,10 +96,15 @@ class Cluster:
     def start(self):
         self.reference("namenode", "-format", "-force", "-nonInteractive")
         for index, role in enumerate(["namenode", "datanode", "datanode", "datanode"]):
+            runtime = self.root / f"runtime-{index}"
+            runtime.mkdir()
+            node_env = self.env.copy()
+            node_env.update(HADOOP_PID_DIR=str(runtime), HADOOP_LOG_DIR=str(runtime),
+                            HADOOP_IDENT_STRING=f"moonhdfs-{index}")
             log = (self.root / f"{role}-{index}.log").open("wb")
             self.logs.append(log)
             process = subprocess.Popen([str(self.hdfs), "--config", str(self.configs[index]), role],
-                                       env=self.env, stdout=log, stderr=subprocess.STDOUT,
+                                       env=node_env, stdout=log, stderr=subprocess.STDOUT,
                                        start_new_session=True)
             self.processes.append(process)
         deadline = time.monotonic() + 120
