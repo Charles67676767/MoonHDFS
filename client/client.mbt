@@ -26,6 +26,8 @@ pub struct Client {
   mut closed : Bool
   mut reading : Bool
   mut data_connection : @socket.Tcp?
+  uri : String
+  user : String
 }
 
 ///|
@@ -67,6 +69,8 @@ pub async fn Client::connect(
       closed: false,
       reading: false,
       data_connection: None,
+      uri,
+      user,
     }
   })
 }

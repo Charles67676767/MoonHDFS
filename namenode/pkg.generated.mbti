@@ -8,7 +8,17 @@ import {
 }
 
 // Values
+pub fn allocated_block(BytesView) -> LocatedBlock raise
+
+pub fn allocation_request(String, String, @datanode.Block?, UInt64) -> Bytes raise @wire.WireError
+
 pub fn block_locations_request(String, UInt64, UInt64) -> Bytes raise @wire.WireError
+
+pub fn boolean_result(BytesView) -> Bool raise @wire.WireError
+
+pub fn completion_request(String, String, @datanode.Block?, UInt64) -> Bytes raise @wire.WireError
+
+pub fn create_request(String, String, Bool, UInt32, UInt64, UInt32) -> Bytes raise @wire.WireError
 
 pub fn decode_block_locations(BytesView, limits? : @wire.Limits) -> LocatedBlocks? raise
 
@@ -20,9 +30,19 @@ pub fn decode_listing(BytesView, limits? : @wire.Limits) -> ListingPage? raise @
 
 pub fn decode_located_block(BytesView, limits? : @wire.Limits) -> LocatedBlock raise
 
+pub fn delete_request(String, Bool) -> Bytes raise @wire.WireError
+
+pub fn extended_block(@datanode.Block) -> Bytes raise @wire.WireError
+
 pub fn file_info_request(String) -> Bytes raise @wire.WireError
 
 pub fn listing_request(String, start_after? : Bytes) -> Bytes raise @wire.WireError
+
+pub fn mkdir_request(String, Bool, UInt32) -> Bytes raise @wire.WireError
+
+pub fn permission(UInt32) -> Bytes raise @wire.WireError
+
+pub fn rename_request(String, String) -> Bytes raise @wire.WireError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -82,6 +102,7 @@ pub struct Replica {
   host : String
   uuid : String
   port : UInt16
+  encoded : Bytes
 }
 
 // Type aliases

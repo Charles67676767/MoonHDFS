@@ -11,6 +11,7 @@ pub struct Replica {
   host : String
   uuid : String
   port : UInt16
+  encoded : Bytes
 }
 
 ///|
@@ -98,7 +99,7 @@ fn decode_replica(data : Bytes, limits : @wire.Limits) -> Replica raise {
   if seen != 63 || ip_addr.is_empty() || port == 0U || port > 65535U {
     raise @wire.Malformed("invalid or incomplete DataNode identity")
   }
-  { ip_addr, host, uuid, port: port.to_uint16(), }
+  { ip_addr, host, uuid, port: port.to_uint16(), encoded: data, }
 }
 
 ///|

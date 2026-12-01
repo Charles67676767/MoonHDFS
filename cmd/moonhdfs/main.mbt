@@ -9,6 +9,10 @@ fn help() -> Unit {
   println("MoonHDFS \{@hdfs.version}")
   println("Usage: moonhdfs stat|ls URI USER")
   println("       moonhdfs get URI USER DEST [OFFSET LENGTH]")
+  println("       moonhdfs put URI USER SOURCE [--overwrite]")
+  println("       moonhdfs mkdir URI USER [--parents]")
+  println("       moonhdfs mv URI USER ABSOLUTE_DESTINATION")
+  println("       moonhdfs rm URI USER [--recursive]")
   println("       moonhdfs --version | --help")
   println(
     "SIMPLE authentication; get refuses to overwrite existing local files.",
@@ -61,11 +65,24 @@ async fn run() -> Unit {
     raise Usage
   }
   let command = args[1]
-  if command != "stat" && command != "ls" && command != "get" {
+  if !["stat", "ls", "get", "put", "mkdir", "mv", "rm"].contains(command) {
     raise Usage
   }
   if command == "get" {
     if args.length() != 5 && args.length() != 7 {
+      raise Usage
+    }
+  } else if command == "put" {
+    if args.length() != 5 && !(args.length() == 6 && args[5] == "--overwrite") {
+      raise Usage
+    }
+  } else if command == "mv" {
+    if args.length() != 5 {
+      raise Usage
+    }
+  } else if command == "mkdir" || command == "rm" {
+    let flag = if command == "mkdir" { "--parents" } else { "--recursive" }
+    if args.length() != 4 && !(args.length() == 5 && args[4] == flag) {
       raise Usage
     }
   } else if args.length() != 4 {
@@ -110,6 +127,22 @@ async fn run() -> Unit {
       }
     }
     "get" => download(client, endpoint.path, args[4], offset, length)
+    "mkdir" => client.mkdir(endpoint.path, recursive=args.length() == 5)
+    "mv" => client.rename(endpoint.path, args[4])
+    "rm" =>
+      if !client.delete(endpoint.path, recursive=args.length() == 5) {
+        raise @client.NotFound(endpoint.path)
+      }
+    "put" => {
+      let input = @fs.open(args[4], mode=@fs.ReadOnly)
+      defer input.close()
+      let count = client.write(
+        endpoint.path,
+        () => input.read(),
+        overwrite=args.length() == 6,
+      )
+      println("Uploaded \{count} bytes")
+    }
     _ => raise Usage
   }
 }

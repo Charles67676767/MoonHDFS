@@ -187,6 +187,42 @@ class Cluster:
         if list(self.root.glob("*.part")):
             raise AssertionError("failed download left a temporary file")
         self.checks.append({"case": "directory-pagination-and-errors", "passed": True})
+        self.verify_mutations()
+
+    def verify_mutations(self):
+        import getpass
+        user = getpass.getuser()
+        base = "/moonhdfs-test/writes"
+        self.cli("mkdir", self.uri + base + "/nested", user, "--parents")
+        for size in [0, 513, BLOCK + 1, 3 * BLOCK + 17]:
+            source = self.root / "upload.bin"
+            pattern = bytes(range(256)) * 4096
+            with source.open("wb") as out:
+                remaining = size
+                while remaining:
+                    piece = pattern[:min(len(pattern), remaining)]
+                    out.write(piece)
+                    remaining -= len(piece)
+            path = base + f"/nested/file-{size}"
+            self.cli("put", self.uri + path, user, source)
+            restored = self.root / f"written-{size}.bin"
+            self.reference("dfs", "-get", path, restored)
+            if source.read_bytes() != restored.read_bytes():
+                raise AssertionError("MoonHDFS upload differs from Hadoop download")
+            self.cli("put", self.uri + path, user, source, ok=False)
+            self.cli("mv", self.uri + path, user, path + "-moved")
+            self.cli("rm", self.uri + path + "-moved", user)
+            self.checks.append({"case": "write-rename-delete", "size": size, "replication": 3})
+        source.write_bytes(b"replacement")
+        self.cli("put", self.uri + base + "/overwrite", user, source)
+        source.write_bytes(b"new contents")
+        self.cli("put", self.uri + base + "/overwrite", user, source, "--overwrite")
+        result = self.reference("dfs", "-cat", base + "/overwrite")
+        if result.stdout != b"new contents":
+            raise AssertionError("explicit overwrite did not replace content")
+        self.cli("rm", self.uri + base, user, ok=False)
+        self.cli("rm", self.uri + base, user, "--recursive")
+        self.cli("rm", self.uri + base, user, "--recursive", ok=False)
 
     def close(self):
         for process in reversed(self.processes):

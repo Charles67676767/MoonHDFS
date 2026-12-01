@@ -2,6 +2,7 @@
 package "charles67676767/moonhdfs/client"
 
 import {
+  "charles67676767/moonhdfs/checksum",
   "charles67676767/moonhdfs/namenode",
   "charles67676767/moonhdfs/wire",
   "moonbitlang/core/async/socket",
@@ -37,14 +38,20 @@ pub struct Client {
   mut closed : Bool
   mut reading : Bool
   mut data_connection : @socket.Tcp?
+  uri : String
+  user : String
 }
 pub async fn Client::block_locations(Self, String, UInt64, UInt64) -> @namenode.LocatedBlocks?
 pub async fn Client::call(Self, String, BytesView) -> Bytes
 pub fn Client::close(Self) -> Unit
 pub async fn Client::connect(String, String, timeout_ms? : Int32, client_id? : Bytes?, limits? : @wire.Limits) -> Self
+pub async fn Client::delete(Self, String, recursive? : Bool) -> Bool
 pub async fn Client::list_page(Self, String, start_after? : Bytes) -> @namenode.ListingPage?
+pub async fn Client::mkdir(Self, String, recursive? : Bool, permission? : UInt32) -> Unit
 pub async fn Client::read(Self, String, async (Bytes) -> Unit, offset? : UInt64, length? : UInt64?) -> UInt64
+pub async fn Client::rename(Self, String, String) -> Unit
 pub async fn Client::stat(Self, String) -> @namenode.FileStatus?
+pub async fn Client::write(Self, String, async () -> Bytes?, overwrite? : Bool, replication? : UInt32, block_size? : UInt64, permission? : UInt32, checksum? : @checksum.Kind) -> UInt64
 
 // Type aliases
 

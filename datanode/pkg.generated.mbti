@@ -8,6 +8,10 @@ import {
 }
 
 // Values
+pub fn check_pipeline_ack(BytesView, UInt64, Int32) -> Unit raise
+
+pub fn check_write_response(BytesView) -> Unit raise
+
 pub fn decode_packet_header(BytesView) -> PacketHeader raise @wire.WireError
 
 pub fn decode_read_packet(BytesView, Int32, @checksum.Kind, limits? : @wire.Limits) -> ReadPacket raise
@@ -17,6 +21,10 @@ pub fn decode_read_response(BytesView, UInt64, limits? : @wire.Limits) -> ReadIn
 pub fn read_block_request(Block, Token, String, UInt64, UInt64) -> Bytes raise @wire.WireError
 
 pub fn read_status() -> Bytes
+
+pub fn write_block_request(Block, Token, String, Array[Bytes], @checksum.Kind) -> Bytes raise @wire.WireError
+
+pub fn write_packet(BytesView, UInt64, UInt64, Bool, @checksum.Kind) -> Bytes raise @wire.WireError
 
 // Errors
 #derive(Eq, @debug.Debug)
