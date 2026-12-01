@@ -1,0 +1,55 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "charles67676767/moonhdfs/namenode"
+
+import {
+  "charles67676767/moonhdfs/wire",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn decode_file_info(BytesView, limits? : @wire.Limits) -> FileStatus? raise @wire.WireError
+
+pub fn decode_file_status(BytesView, limits? : @wire.Limits) -> FileStatus raise @wire.WireError
+
+pub fn decode_listing(BytesView, limits? : @wire.Limits) -> ListingPage? raise @wire.WireError
+
+pub fn file_info_request(String) -> Bytes raise @wire.WireError
+
+pub fn listing_request(String, start_after? : Bytes) -> Bytes raise @wire.WireError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct FileStatus {
+  file_type : FileType
+  name : Bytes
+  length : UInt64
+  permission : UInt32
+  owner : String
+  group : String
+  modification_time : UInt64
+  access_time : UInt64
+  replication : UInt32
+  block_size : UInt64
+  file_id : UInt64
+}
+pub fn FileStatus::name_string(Self) -> String raise @wire.WireError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FileType {
+  Directory
+  File
+  Symlink
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ListingPage {
+  entries : Array[FileStatus]
+  remaining : UInt32
+  next_start_after : Bytes?
+}
+
+// Type aliases
+
+// Traits

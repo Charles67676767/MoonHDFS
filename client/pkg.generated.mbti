@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "charles67676767/moonhdfs/client"
+
+import {
+  "charles67676767/moonhdfs/namenode",
+  "charles67676767/moonhdfs/wire",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClientError {
+  Closed
+  ConcurrentCall
+  CallIdExhausted
+  InvalidTimeout
+  RandomUnavailable
+}
+
+// Types and methods
+pub struct Client {
+  connection : @socket.Tcp
+  client_id : Bytes
+  limits : @wire.Limits
+  timeout_ms : Int32
+  mut next_call_id : Int32
+  mut busy : Bool
+  mut closed : Bool
+}
+pub async fn Client::call(Self, String, BytesView) -> Bytes
+pub fn Client::close(Self) -> Unit
+pub async fn Client::connect(String, String, timeout_ms? : Int32, client_id? : Bytes?, limits? : @wire.Limits) -> Self
+pub async fn Client::list_page(Self, String, start_after? : Bytes) -> @namenode.ListingPage?
+pub async fn Client::stat(Self, String) -> @namenode.FileStatus?
+
+// Type aliases
+
+// Traits

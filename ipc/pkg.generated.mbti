@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "charles67676767/moonhdfs/ipc"
+
+import {
+  "charles67676767/moonhdfs/wire",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn connection_context(String, BytesView, limits? : @wire.Limits) -> Bytes raise @wire.WireError
+
+pub fn decode_response(BytesView, Int32, limits? : @wire.Limits) -> Bytes raise
+
+pub fn encode_request(Int32, BytesView, String, BytesView, limits? : @wire.Limits) -> Bytes raise @wire.WireError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror RpcError {
+  Remote(String, String, fatal~ : Bool)
+}
+
+// Types and methods
+
+// Type aliases
+
+// Traits

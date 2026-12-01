@@ -1,0 +1,99 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "charles67676767/moonhdfs/wire"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn decode_fields(BytesView, limits? : Limits) -> Array[Field] raise WireError
+
+pub fn delimit(BytesView, limits? : Limits) -> Bytes raise WireError
+
+pub fn encode_varint(UInt64) -> Bytes
+
+pub fn frame(BytesView, limits? : Limits) -> Bytes raise WireError
+
+pub fn frame_length(BytesView, limits? : Limits) -> Int32 raise WireError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror WireError {
+  Truncated
+  Malformed(String)
+  LimitExceeded(String)
+}
+
+// Types and methods
+pub struct Decoder {
+  data : Bytes
+  limits : Limits
+  mut position : Int32
+  mut fields : Int32
+}
+pub fn Decoder::delimited(Self) -> Bytes raise WireError
+pub fn Decoder::new(BytesView, limits? : Limits) -> Self raise WireError
+pub fn Decoder::next(Self) -> Field? raise WireError
+pub fn Decoder::remaining(Self) -> Int32
+pub fn Decoder::varint(Self) -> UInt64 raise WireError
+
+pub struct Encoder {
+  data : Array[Byte]
+  limits : Limits
+  mut fields : Int32
+}
+pub fn Encoder::boolean(Self, Int32, Bool) -> Unit raise WireError
+pub fn Encoder::bytes(Self, Int32, BytesView) -> Unit raise WireError
+pub fn Encoder::finish(Self) -> Bytes
+pub fn Encoder::fixed32(Self, Int32, UInt32) -> Unit raise WireError
+pub fn Encoder::fixed64(Self, Int32, UInt64) -> Unit raise WireError
+pub fn Encoder::new() -> Self
+pub fn Encoder::sint32(Self, Int32, Int32) -> Unit raise WireError
+pub fn Encoder::string(Self, Int32, String) -> Unit raise WireError
+pub fn Encoder::uint(Self, Int32, UInt64) -> Unit raise WireError
+pub fn Encoder::with_limits(Limits) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct Field {
+  number : Int32
+  value : Value
+}
+pub fn Field::boolean(Self) -> Bool raise WireError
+pub fn Field::bytes(Self) -> Bytes raise WireError
+pub fn Field::sint32(Self) -> Int32 raise WireError
+pub fn Field::string(Self) -> String raise WireError
+pub fn Field::uint(Self) -> UInt64 raise WireError
+pub fn Field::uint32(Self) -> UInt32 raise WireError
+
+pub struct FrameDecoder {
+  limits : Limits
+  header : Array[Byte]
+  payload : Array[Byte]
+  mut expected : Int32?
+  mut failed : Bool
+}
+pub fn FrameDecoder::feed(Self, BytesView) -> Array[Bytes] raise WireError
+pub fn FrameDecoder::finish(Self) -> Unit raise WireError
+pub fn FrameDecoder::new(limits? : Limits) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct Limits {
+  max_message_bytes : Int32
+  max_field_bytes : Int32
+  max_fields : Int32
+}
+pub fn Limits::check_message(Self, Int32) -> Unit raise WireError
+pub fn Limits::default() -> Self
+pub fn Limits::new(max_message_bytes? : Int32, max_field_bytes? : Int32, max_fields? : Int32) -> Self raise WireError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Value {
+  Varint(UInt64)
+  Fixed64(UInt64)
+  Blob(Bytes)
+  Fixed32(UInt32)
+}
+
+// Type aliases
+
+// Traits

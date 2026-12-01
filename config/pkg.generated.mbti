@@ -1,0 +1,27 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "charles67676767/moonhdfs/config"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn parse_uri(String) -> Endpoint raise ConfigError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ConfigError {
+  InvalidUri(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Endpoint {
+  host : String
+  port : UInt16
+  path : String
+}
+
+// Type aliases
+
+// Traits

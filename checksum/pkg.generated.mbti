@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "charles67676767/moonhdfs/checksum"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn crc32(BytesView, Kind) -> UInt32
+
+pub fn verify_chunks(BytesView, BytesView, Int32, Kind) -> Unit raise
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ChecksumError {
+  Mismatch(chunk~ : Int32, expected~ : UInt32, actual~ : UInt32)
+}
+
+// Types and methods
+pub struct Crc32 {
+  polynomial : UInt32
+  mut state : UInt32
+}
+pub fn Crc32::finish(Self) -> UInt32
+pub fn Crc32::new(Kind) -> Self
+pub fn Crc32::update(Self, BytesView) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Kind {
+  Ieee
+  Castagnoli
+}
+
+// Type aliases
+
+// Traits

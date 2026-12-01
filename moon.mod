@@ -10,6 +10,6 @@ license = "Apache-2.0"
 
 keywords = [ "hdfs", "hadoop", "client", "protobuf" ]
 
-preferred_target = "wasm-gc"
+preferred_target = "native"
 
 description = "MoonBit-native HDFS client and Hadoop wire protocol library."

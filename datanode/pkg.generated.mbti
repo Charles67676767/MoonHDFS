@@ -1,0 +1,53 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "charles67676767/moonhdfs/datanode"
+
+import {
+  "charles67676767/moonhdfs/checksum",
+  "charles67676767/moonhdfs/wire",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn decode_packet_header(BytesView) -> PacketHeader raise @wire.WireError
+
+pub fn decode_read_packet(BytesView, Int32, @checksum.Kind, limits? : @wire.Limits) -> ReadPacket raise
+
+pub fn read_block_request(Block, Token, String, UInt64, UInt64) -> Bytes raise @wire.WireError
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Block {
+  pool_id : String
+  block_id : UInt64
+  generation_stamp : UInt64
+  num_bytes : UInt64
+}
+pub fn Block::new(String, UInt64, UInt64, UInt64) -> Self raise @wire.WireError
+
+#derive(Eq, @debug.Debug)
+pub struct PacketHeader {
+  offset : UInt64
+  sequence : UInt64
+  last : Bool
+  data_length : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ReadPacket {
+  header : PacketHeader
+  data : Bytes
+}
+
+pub struct Token {
+  identifier : Bytes
+  password : Bytes
+  kind : String
+  service : String
+}
+pub fn Token::new(Bytes, Bytes, String, String) -> Self
+
+// Type aliases
+
+// Traits
