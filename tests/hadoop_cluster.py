@@ -13,6 +13,7 @@ import socket
 import subprocess
 import time
 import xml.etree.ElementTree as ET
+from urllib.parse import quote
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -130,7 +131,7 @@ class Cluster:
             raise AssertionError(f"MoonHDFS unexpectedly succeeded: {args}")
         return result
 
-    def read_case(self, kind, size):
+    def read_case(self, kind, size, path=None):
         source = self.root / "input.bin"
         # Repeat all byte values, preserving embedded zeroes and a short last chunk.
         pattern = bytes(range(256)) * 4096
@@ -141,18 +142,19 @@ class Cluster:
                 out.write(part)
                 remaining -= len(part)
         expected = hashlib.sha256(source.read_bytes()).hexdigest()
-        path = f"/moonhdfs-test/{kind}-{size}"
+        path = path or f"/moonhdfs-test/{kind}-{size}"
+        uri = self.uri + quote(path, safe="/")
         self.reference("dfs", f"-Ddfs.checksum.type={kind}", "-put", source, path)
-        destination = self.root / f"download-{kind}-{size}.bin"
-        self.cli("get", self.uri + path, "reader", destination)
+        destination = self.root / f"download-{kind}-{size}-{len(self.checks)}.bin"
+        self.cli("get", uri, "reader", destination)
         actual = hashlib.sha256(destination.read_bytes()).hexdigest()
         if actual != expected or destination.stat().st_size != size:
             raise AssertionError("download differs from Hadoop-uploaded input")
-        self.checks.append({"case": "full-read", "kind": kind, "size": size, "sha256": actual})
+        self.checks.append({"case": "full-read", "kind": kind, "size": size, "sha256": actual, "path": path})
         if size > 3 * BLOCK:
             for offset, length in [(513, 800), (BLOCK - 3, BLOCK + 31), (size, 20), (size - 3, 100)]:
                 ranged = self.root / f"range-{kind}-{offset}.bin"
-                self.cli("get", self.uri + path, "reader", ranged, offset, length)
+                self.cli("get", uri, "reader", ranged, offset, length)
                 if ranged.read_bytes() != source.read_bytes()[offset:offset + length]:
                     raise AssertionError("range differs from reference slice")
                 self.checks.append({"case": "range-read", "kind": kind, "offset": offset, "length": length})
@@ -171,6 +173,7 @@ class Cluster:
             for size in sizes:
                 print(f"tokens={self.token_enabled} checksum={kind} bytes={size}", flush=True)
                 self.read_case(kind, size)
+        self.read_case("CRC32C", 513, "/moonhdfs-test/中文 空格 % 测试.bin")
         paths = [f"/moonhdfs-test/pages/entry-{i:02}" for i in range(10)]
         self.reference("dfs", "-touchz", *paths)
         listed = self.cli("ls", self.uri + "/moonhdfs-test/pages", "reader")

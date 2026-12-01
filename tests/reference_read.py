@@ -116,6 +116,13 @@ class PeerFixture:
             call_id = rpc[3] >> 1
             self.requests.append(method[1])
             path = request[1]
+            if path == b"/denied" and method[1] == b"getBlockLocations":
+                header = (uint(1, call_id) + uint(2, 1)
+                          + blob(4, b"org.apache.hadoop.security.AccessControlException")
+                          + blob(5, b"reference read permission denied"))
+                payload = delimited(header)
+                peer.sendall(struct.pack(">I", len(payload)) + payload)
+                continue
             if method[1] == b"getFileInfo":
                 body = b"" if path == b"/missing" else blob(1, file_status(len(self.data)))
             elif method[1] == b"getBlockLocations":
@@ -207,7 +214,8 @@ class StreamingTests(unittest.TestCase):
                 if offset is not None:
                     command += [str(offset), str(length)]
                 result = subprocess.run(command, capture_output=True, timeout=20)
-            if fault or path == "/missing" or (offset is not None and offset > len(data)):
+            if fault or path in {"/missing", "/denied"} or (offset is not None and (
+                    offset > len(data) or length > (1 << 64) - 1 - offset)):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(destination.exists())
                 self.assertEqual(list(Path(temp).glob("*.part")), [])
@@ -232,7 +240,9 @@ class StreamingTests(unittest.TestCase):
     def test_empty_missing_and_invalid_range(self):
         self.download(b"")
         self.download(b"abc", path="/missing")
+        self.download(b"", path="/denied")
         self.download(b"abc", offset=4, length=1)
+        self.download(b"abc", offset=1, length=(1 << 64) - 1)
 
     def test_protocol_failures_leave_no_success_file(self):
         for fault in ["checksum", "sequence", "offset", "truncated", "terminal", "token"]:
