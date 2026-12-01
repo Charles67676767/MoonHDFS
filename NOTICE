@@ -1,0 +1,11 @@
+MoonHDFS
+Copyright 2026 Charles67676767
+
+MoonHDFS is an independent MoonBit implementation of Hadoop client protocols.
+It is not an Apache Software Foundation project.
+
+Protocol definitions and interoperability behavior are referenced from Apache
+Hadoop 3.4.2, licensed under the Apache License, Version 2.0:
+https://github.com/apache/hadoop/tree/rel/release-3.4.2
+
+No Hadoop server or Java client runtime is bundled.

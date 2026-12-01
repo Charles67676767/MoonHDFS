@@ -1,0 +1,8 @@
+_build/
+target/
+.mooncakes/
+.DS_Store
+.env
+.env.*
+.local/
+*.log
