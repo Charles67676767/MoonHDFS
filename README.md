@@ -1,33 +1,129 @@
 # MoonHDFS
 
-MoonHDFS is a MoonBit-native client library for the Hadoop Distributed File System.
-Its goal is direct NameNode RPC and DataNode streaming access without a Java client
-or a Rust storage runtime in the application.
+[![CI](https://github.com/Charles67676767/MoonHDFS/actions/workflows/ci.yml/badge.svg)](https://github.com/Charles67676767/MoonHDFS/actions/workflows/ci.yml)
 
-**Status: pre-alpha, under active development.** The initial implementation is a
-protocol foundation. A supported-operation matrix will track implemented and
-planned features. Full HDFS read/write compatibility is not claimed.
+**MoonBit 原生 HDFS 客户端与 Hadoop 协议库。**
 
-## Requirements
+MoonHDFS 面向需要访问 Hadoop Distributed File System 的 MoonBit 程序，目标是通过
+NameNode RPC 和 DataNode 数据传输协议完成文件访问，不要求应用嵌入 Java 客户端或
+Rust 存储运行时。
 
-- MoonBit `moonc >= 1.0.0-rc1`.
-- A native C compiler for networking examples.
-- A reachable Hadoop 3.x cluster for interoperability checks.
+**当前为 pre-alpha。** 已提供协议编解码、原生 TCP 元数据客户端和可运行示例。
+完整文件读写、真实集群互操作和安全认证仍在开发计划中；目前不应作为生产 HDFS
+客户端使用。协议参考基线为 Apache Hadoop 3.4.2。
 
-## Development
+## 当前能力
+
+| 功能 | 状态 |
+| --- | --- |
+| Protobuf varint、ZigZag、fixed32/64、字节串及 UTF-8 | 已实现，带消息、字段长度及字段数量限制 |
+| Hadoop IPC v9 / Protobuf RPC | SIMPLE 连接上下文、请求、响应及远端异常 |
+| 原生 TCP NameNode 客户端 | `stat`、`list_page`，串行调用、超时及连接关闭 |
+| 目录分页与文件元数据 | 必填字段校验、原始字节续页标记、未知字段兼容 |
+| DataNode READ_BLOCK | 请求编码与完整数据包解析；尚未接通完整网络读文件流程 |
+| CRC32 / CRC32C | 增量计算、逐块校验、末尾短块及损坏检测 |
+| 文件流读取、写入与追加 | 计划中 |
+| HA、Kerberos / SASL、加密传输 | 计划中 |
+
+`wire`、`config`、`ipc`、`namenode`、`checksum`、`datanode` 是可用于 native、
+WasmGC 和 JavaScript 的纯协议包；`client` 和 `cmd/stat` 仅支持 native。
+WasmGC/JS 的测试通过不代表能直接在浏览器里连接 HDFS TCP 端口。
+
+## 安装与运行
+
+需要 `moonc >= 1.0.0-rc1`。当前本地和 CI 使用
+`1.0.0-rc1+3c0520448`；原生目标还需要 C 编译器，Windows 可使用 Visual Studio
+C++ 工具链，Linux 可使用 GCC 或 Clang。JavaScript 目标需要 Node.js。
+
+目前从源码运行，尚未发布到 mooncakes.io：
 
 ```sh
-moon check --target wasm-gc --deny-warn
-moon build --target wasm-gc --deny-warn
-moon test --target wasm-gc --deny-warn
+git clone https://github.com/Charles67676767/MoonHDFS.git
+cd MoonHDFS
+moon run cmd/main --target wasm-gc
 ```
 
-## Design
+该示例无需集群：解析 HDFS URI、编码 `getFileInfo` 请求、解码固定元数据样本并
+验证 `abc` 的 CRC32。预期输出：
 
-Pure protocol packages remain independent of sockets. A native transport connects
-them to NameNode and DataNode endpoints. Each parser applies explicit length
-limits and returns typed errors for malformed input.
+```text
+NameNode: localhost:8020/a
+Encoded getFileInfo frame: 100 bytes
+Fixture file: a, length=3
+CRC32 verified for fixture data: abc
+```
 
-## License
+连接使用 SIMPLE 认证的测试 NameNode，查询文件信息：
 
-Apache-2.0. Protocol references and attribution are recorded in [NOTICE](NOTICE).
+```sh
+moon run cmd/stat --target native -- hdfs://localhost:8020/data/example.txt hdfs
+```
+
+将地址、端口、路径和有效用户名替换为测试集群的实际配置。该命令直接连接
+NameNode RPC 端口，不是 WebHDFS HTTP 接口；SIMPLE 用户名不提供密码认证。
+
+## 库使用示例
+
+原生包的 `moon.pkg` 导入：
+
+```moonbit
+import {
+  "charles67676767/moonhdfs/client",
+}
+```
+
+在原生异步入口内读取元数据和一页目录内容：
+
+```moonbit
+async fn main {
+  let client = @client.Client::connect("hdfs://localhost:8020/", "hdfs")
+  defer client.close()
+  match client.stat("/data/example.txt") {
+    Some(status) => println("length=\{status.length}, owner=\{status.owner}")
+    None => println("not found")
+  }
+  match client.list_page("/data") {
+    Some(page) => {
+      for entry in page.entries {
+        println(entry.name_string())
+      }
+      println("remaining=\{page.remaining}")
+    }
+    None => println("directory not found")
+  }
+}
+```
+
+继续分页时，将返回的 `next_start_after` 原样传给下一次 `list_page` 的
+`start_after` 参数，直到 `remaining` 为零。同一连接不允许重叠调用；RPC、网络或
+超时错误会关闭连接，需要重新连接。所有公开 API 可在各包的
+`pkg.generated.mbti` 中查看。
+
+## 验证
+
+```sh
+moon check --target native --deny-warn
+moon build --target native --deny-warn
+moon test --target native --deny-warn
+moon test --target wasm-gc --deny-warn
+moon test --target js --deny-warn
+moon fmt --check
+moon info
+python tests/reference_server.py
+```
+
+MoonBit 测试覆盖黄金字节向量、截断与溢出、资源限制、分片帧、元数据分页、
+RPC 错误、CRC 损坏和 TCP 生命周期。Python 3 标准库测试独立构造协议响应并
+检查 CLI 发出的连接上下文与请求，覆盖成功、路径不存在和远端异常。它只使用
+本机回环端口，不依赖真实集群。GitHub Actions 在 Linux 检查三个目标，在
+Windows 检查原生目标，并运行独立 TCP 测试。
+
+这些验证尚未替代真实 Hadoop 集群测试。协议范围、参考来源与现有限制见
+[协议说明](docs/PROTOCOL.md)，开发路线见 [路线图](docs/ROADMAP.md)。
+
+## 许可证与参考
+
+采用 [Apache-2.0](LICENSE) 许可证。本项目独立实现 Hadoop 客户端协议，参考
+[Apache Hadoop 3.4.2](https://github.com/apache/hadoop/tree/rel/release-3.4.2)
+的协议定义，不是 Apache Software Foundation 项目。来源与声明见
+[NOTICE](NOTICE) 和 [协议说明](docs/PROTOCOL.md)。
