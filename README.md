@@ -9,8 +9,22 @@ NameNode RPC 和 DataNode 数据传输协议完成文件访问，不要求应用
 Rust 存储运行时。
 
 **当前为 pre-alpha。** 已提供协议编解码、原生 TCP 元数据客户端和可运行示例。
-完整文件读写、真实集群互操作和安全认证仍在开发计划中；目前不应作为生产 HDFS
-客户端使用。协议参考基线为 Apache Hadoop 3.4.2。
+完整文件读写和真实集群互操作属于首个完整版本的待完成范围；目前不应作为生产
+HDFS 客户端使用。协议参考基线为 Apache Hadoop 3.4.2。
+
+## 首个完整版本的交付范围
+
+完整客户端以 **Linux x86-64 native、Hadoop 3.4.2、SIMPLE 认证、单 NameNode 与
+三个 DataNode** 为验收环境，交付元数据与目录分页、完整/范围读取、流式创建写入、
+副本数 1 和 3、CRC32/CRC32C 校验，以及目录创建、重命名和删除。
+
+交付内容包含统一 CLI、三个真实集群样例、可复现集群、集成测试和 mooncakes.io
+发布。HA、Kerberos/SASL、加密、追加、截断及故障后的自动恢复属于后续版本。
+Windows 原生和 WasmGC/JavaScript 纯协议包按各自验证范围检查，不扩展为完整集群
+兼容性承诺。
+
+逐项通过条件、测试数据、错误语义、内存限制与发布证据统一见
+[首个完整版本验收标准](docs/ACCEPTANCE.md)。以下表格说明当前实现进度。
 
 ## 当前能力
 
@@ -22,8 +36,8 @@ Rust 存储运行时。
 | 目录分页与文件元数据 | 必填字段校验、原始字节续页标记、未知字段兼容 |
 | DataNode READ_BLOCK | 请求编码与完整数据包解析；尚未接通完整网络读文件流程 |
 | CRC32 / CRC32C | 增量计算、逐块校验、末尾短块及损坏检测 |
-| 文件流读取、写入与追加 | 计划中 |
-| HA、Kerberos / SASL、加密传输 | 计划中 |
+| 文件流读取、范围读取、创建写入和基本文件管理 | 首个完整版本必需，待实现 |
+| 追加、截断、HA、Kerberos / SASL、加密传输 | 后续版本，不在首个完整版本验收范围内 |
 
 `wire`、`config`、`ipc`、`namenode`、`checksum`、`datanode` 是可用于 native、
 WasmGC 和 JavaScript 的纯协议包；`client` 和 `cmd/stat` 仅支持 native。
@@ -118,8 +132,9 @@ RPC 错误、CRC 损坏和 TCP 生命周期。Python 3 标准库测试独立构�
 本机回环端口，不依赖真实集群。GitHub Actions 在 Linux 检查三个目标，在
 Windows 检查原生目标，并运行独立 TCP 测试。
 
-这些验证尚未替代真实 Hadoop 集群测试。协议范围、参考来源与现有限制见
-[协议说明](docs/PROTOCOL.md)，开发路线见 [路线图](docs/ROADMAP.md)。
+这些验证尚未替代真实 Hadoop 集群测试；当前版本尚未完成
+[最终验收](docs/ACCEPTANCE.md)。协议范围、参考来源与现有限制见
+[协议说明](docs/PROTOCOL.md)，开发顺序见 [路线图](docs/ROADMAP.md)。
 
 ## 许可证与参考
 

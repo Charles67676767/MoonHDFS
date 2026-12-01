@@ -77,15 +77,24 @@ tests may inject a fixed ID.
 
 ## Compatibility boundaries
 
+The delivery scope of the first complete release is fixed in
+[ACCEPTANCE.md](ACCEPTANCE.md): Linux x86-64 native, Hadoop 3.4.2, SIMPLE
+authentication, one NameNode and three DataNodes. Other target checks have the
+specific coverage described there; they do not extend the cluster compatibility
+claim. The following describes current implementation status, not completion
+of that release scope.
+
 Current TCP validation uses controlled loopback peers, including an independently
 encoded Python peer. A real Hadoop cluster has not yet been used to establish
 end-to-end interoperability. The API is experimental and may change before a
 stable release.
 
-Not yet implemented: block-location discovery, DataNode network sessions,
-read-status acknowledgements, complete file reads/writes, lease renewal, append,
-replication pipeline management, failover/retries, Kerberos/SASL, encrypted
-transport and logical HA nameservices. URI parsing accepts explicit
+Required for that release but not yet implemented: block-location discovery,
+DataNode network sessions, read-status acknowledgements, complete file
+reads/writes, lease renewal, normal replication pipelines, mkdir, rename and
+delete. Append/truncate, automatic failover/retries, pipeline recovery,
+Kerberos/SASL, encrypted transport and logical HA nameservices are outside the
+first complete release scope. URI parsing accepts explicit
 `hdfs://host[:port]/path` endpoints (default port 8020); it does not read Hadoop
 XML configuration or discover the active NameNode. File sizes, block identifiers
 and timestamps remain UInt64 values, including on JavaScript.

@@ -1,42 +1,43 @@
-# Roadmap
+# 开发路线
 
-MoonHDFS aims to make existing HDFS storage accessible from MoonBit applications
-through a reusable native client. The stages below describe planned behavior,
-not capabilities already delivered.
+首个完整版本的固定范围与通过条件由 [ACCEPTANCE.md](ACCEPTANCE.md) 定义。
+本文只说明实现顺序；阶段中的条目不代表已经交付或通过验证。
 
-## Protocol foundation — current
+## 1. 协议基础——当前阶段
 
-- Bounded Protobuf and Hadoop IPC codecs with typed errors.
-- Native SIMPLE NameNode transport, file metadata and directory pages.
-- READ_BLOCK request and checked DataNode packet codecs.
-- Portable protocol tests, native loopback tests and independent CLI tests.
-- Reproducible examples, public API snapshots and multi-target CI.
+- 已实现有界 Protobuf、Hadoop IPC、SIMPLE 原生 TCP 元数据查询和目录页。
+- 已实现 READ_BLOCK 请求、数据包及 CRC32/CRC32C 协议组件。
+- 已有纯协议测试、原生回环、独立 Python 协议端测试、离线样例和多目标 CI。
+- 尚未通过真实集群的最终验收。
 
-## Complete read path
+## 2. 真实集群与完整读取
 
-- Implement `getBlockLocations` and located-block metadata.
-- Connect to DataNodes, negotiate checksum information and stream packets.
-- Validate packet sequence/offset and block boundaries, send read completion.
-- Provide file readers with range reads, cancellation and backpressure.
-- Test empty files, partial reads, multi-block files, corrupt replicas and
-  connection loss against a reproducible real Hadoop test cluster.
+- 固定 Hadoop 3.4.2、一个 NameNode、三个 DataNode 的可复现配置（D03）。
+- 补齐块位置、访问令牌和 DataNode 网络会话（M03、R01）。
+- 完成校验协商、包序号/偏移验证、读取结束确认和范围读取（R02–R03）。
+- 在真实集群交叉验证目录页、空文件、二进制文件及跨块读取（M01–M03、R01–R03）。
 
-## Writes and filesystem operations
+## 3. 写入与文件管理
 
-- Implement create, block allocation, checksum generation, data pipelines,
-  acknowledgements, completion and lease handling.
-- Add mkdir, rename and delete with explicit filesystem error behavior.
-- Exercise uploads/downloads, replica failures and partial writes in integration
-  tests; add CLI tools based on the same library interfaces.
+- 完成创建、块分配、流式写入、流水线确认、租约维护和 complete（W01、W03）。
+- 验证副本数 1 和 3 的正常写入及参考工具读回（W02）。
+- 实现目录创建、精确目标重命名和显式递归删除（F01–F03）。
+- 错误、取消及写入结果未确认按验收标准处理，不加入自动故障恢复承诺（E01–E04）。
 
-## Reliability and release
+## 4. 使用场景与资源验证
 
-- Define retry/failover behavior and add HA configuration.
-- Add security modes after the SIMPLE read/write path is interoperable.
-- Measure streaming throughput, allocation and cancellation behavior.
-- Stabilize documented APIs, publish to mooncakes.io and version releases.
+- 完成统一 CLI 和安全落盘的本地下载流程（C01–C02）。
+- 提供数据处理、文件管理、范围读取三个完整真实集群样例（S01–S03）。
+- 验证大文件流式传输、峰值内存、连接和后台任务释放（E05–E06）。
+- 将所有适用验收项加入 Linux 真实集群 CI；保留 Windows 原生和三个协议目标检查（D02）。
 
-Primary usage scenarios are MoonBit data-processing jobs reading HDFS datasets,
-small storage-management tools listing and transferring files, and backend
-services streaming files from existing Hadoop clusters. Full workflows in these
-scenarios depend on the read/write stages above.
+## 5. 首个完整版本发布
+
+- 稳定并记录公开 API、精确依赖、完整复现步骤和许可证来源（D01、D05）。
+- 发布 mooncakes.io 包，并从全新消费项目运行集群读写测试（D04）。
+- 固定发布 tag，保存每项验收结果、测试配置和测量证据；全部必验项通过后发布完整版本（D06）。
+
+## 后续版本
+
+HA、Kerberos/SASL、传输加密、append/truncate、自动副本重试和写入流水线恢复，
+以及更多平台/服务端版本兼容性，属于后续版本，不构成首个完整版本的完成条件。
