@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "_build/hadoop-validation"
 BLOCK = 8 * 1024 * 1024
-BINARY = ROOT / "_build/native/debug/build/cmd/moonhdfs/moonhdfs"
+BINARY = ROOT / "_build/native/debug/build/cmd/moonhdfs/moonhdfs.exe"
 
 
 def port():
@@ -202,9 +202,15 @@ def main():
             cluster.start()
             cluster.verify()
             reports.append({"tokens": tokens, "status": "passed", "checks": cluster.checks})
+        except BaseException as error:
+            reports.append({"tokens": tokens, "status": "failed", "checks": cluster.checks,
+                            "error": f"{type(error).__name__}: {error}"})
+            raise
         finally:
             cluster.close()
-            (OUTPUT / "report.json").write_text(json.dumps(reports, indent=2), encoding="utf-8")
+            report = {"hadoop_version": "3.4.2", "commit": os.environ.get("GITHUB_SHA"),
+                      "profiles": reports}
+            (OUTPUT / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(reports, indent=2))
 
 

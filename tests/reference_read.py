@@ -13,9 +13,7 @@ import zlib
 from reference_server import ROOT, blob, delimited, fields, receive, receive_frame, split_messages, uint
 
 
-BINARY = ROOT / "_build/native/debug/build/cmd/moonhdfs" / (
-    "moonhdfs.exe" if __import__("os").name == "nt" else "moonhdfs"
-)
+BINARY = ROOT / "_build/native/debug/build/cmd/moonhdfs/moonhdfs.exe"
 
 
 def receive_delimited(peer):
