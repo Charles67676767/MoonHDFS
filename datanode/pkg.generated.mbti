@@ -12,9 +12,18 @@ pub fn decode_packet_header(BytesView) -> PacketHeader raise @wire.WireError
 
 pub fn decode_read_packet(BytesView, Int32, @checksum.Kind, limits? : @wire.Limits) -> ReadPacket raise
 
+pub fn decode_read_response(BytesView, UInt64, limits? : @wire.Limits) -> ReadInfo raise
+
 pub fn read_block_request(Block, Token, String, UInt64, UInt64) -> Bytes raise @wire.WireError
 
+pub fn read_status() -> Bytes
+
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DataNodeError {
+  Remote(UInt32, String)
+  UnsupportedChecksum(UInt32)
+}
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -32,6 +41,13 @@ pub struct PacketHeader {
   sequence : UInt64
   last : Bool
   data_length : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ReadInfo {
+  kind : @checksum.Kind
+  bytes_per_checksum : Int32
+  chunk_offset : UInt64
 }
 
 #derive(Eq, @debug.Debug)

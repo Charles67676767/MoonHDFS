@@ -2,22 +2,33 @@
 package "charles67676767/moonhdfs/namenode"
 
 import {
+  "charles67676767/moonhdfs/datanode",
   "charles67676767/moonhdfs/wire",
   "moonbitlang/core/debug",
 }
 
 // Values
+pub fn block_locations_request(String, UInt64, UInt64) -> Bytes raise @wire.WireError
+
+pub fn decode_block_locations(BytesView, limits? : @wire.Limits) -> LocatedBlocks? raise
+
 pub fn decode_file_info(BytesView, limits? : @wire.Limits) -> FileStatus? raise @wire.WireError
 
 pub fn decode_file_status(BytesView, limits? : @wire.Limits) -> FileStatus raise @wire.WireError
 
 pub fn decode_listing(BytesView, limits? : @wire.Limits) -> ListingPage? raise @wire.WireError
 
+pub fn decode_located_block(BytesView, limits? : @wire.Limits) -> LocatedBlock raise
+
 pub fn file_info_request(String) -> Bytes raise @wire.WireError
 
 pub fn listing_request(String, start_after? : Bytes) -> Bytes raise @wire.WireError
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror LocationError {
+  Unsupported(String)
+}
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -48,6 +59,29 @@ pub struct ListingPage {
   entries : Array[FileStatus]
   remaining : UInt32
   next_start_after : Bytes?
+}
+
+pub struct LocatedBlock {
+  block : @datanode.Block
+  offset : UInt64
+  replicas : Array[Replica]
+  corrupt : Bool
+  token : @datanode.Token
+}
+
+pub struct LocatedBlocks {
+  file_length : UInt64
+  blocks : Array[LocatedBlock]
+  under_construction : Bool
+  last_block_complete : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Replica {
+  ip_addr : String
+  host : String
+  uuid : String
+  port : UInt16
 }
 
 // Type aliases
