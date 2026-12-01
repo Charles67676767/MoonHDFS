@@ -18,6 +18,12 @@ pub(all) suberror ClientError {
   CallIdExhausted
   InvalidTimeout
   RandomUnavailable
+  NotFound(String)
+  NotFile(String)
+  InvalidRange
+  Unsupported(String)
+  BlockUnavailable(UInt64)
+  FileChanged
 }
 
 // Types and methods
@@ -29,11 +35,15 @@ pub struct Client {
   mut next_call_id : Int32
   mut busy : Bool
   mut closed : Bool
+  mut reading : Bool
+  mut data_connection : @socket.Tcp?
 }
+pub async fn Client::block_locations(Self, String, UInt64, UInt64) -> @namenode.LocatedBlocks?
 pub async fn Client::call(Self, String, BytesView) -> Bytes
 pub fn Client::close(Self) -> Unit
 pub async fn Client::connect(String, String, timeout_ms? : Int32, client_id? : Bytes?, limits? : @wire.Limits) -> Self
 pub async fn Client::list_page(Self, String, start_after? : Bytes) -> @namenode.ListingPage?
+pub async fn Client::read(Self, String, async (Bytes) -> Unit, offset? : UInt64, length? : UInt64?) -> UInt64
 pub async fn Client::stat(Self, String) -> @namenode.FileStatus?
 
 // Type aliases

@@ -74,4 +74,42 @@ jobs:
 
       - name: Independent TCP reference tests
         if: matrix.target == 'native'
-        run: python tests/reference_server.py
+        run: |
+          python tests/reference_server.py
+          python tests/reference_read.py
+
+  hadoop-read:
+    name: Hadoop 3.4.2 read interoperability
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Install verified Hadoop 3.4.2 distribution
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/hadoop-3.4.2.tar.gz"
+          curl -fL --retry 3 --connect-timeout 30 --max-time 600 \
+            https://archive.apache.org/dist/hadoop/common/hadoop-3.4.2/hadoop-3.4.2.tar.gz -o "$archive"
+          echo "79a383e156022d6690da359120b25db8146452265d92a4e890d9ea78c2078a01b661daf78163ee9b4acef7106b01fd5c8d1a55f7ad284f88b31ab3f402ae3acf  $archive" | sha512sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "HADOOP_HOME=$RUNNER_TEMP/hadoop-3.4.2" >> "$GITHUB_ENV"
+      - name: Build native client
+        run: moon build --target native --deny-warn
+      - name: Real NameNode and three DataNodes
+        run: python tests/hadoop_cluster.py
+      - name: Preserve interoperability logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hadoop-read-validation
+          path: |
+            _build/hadoop-validation/**/*.log
+            _build/hadoop-validation/report.json

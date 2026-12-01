@@ -1,0 +1,212 @@
+"""Linux read interoperability against real Hadoop 3.4.2 daemons.
+
+Requires HADOOP_HOME and JAVA_HOME. All cluster state is isolated under _build;
+only processes started by this script are stopped. No system HDFS is modified.
+"""
+
+from pathlib import Path
+import hashlib
+import json
+import os
+import signal
+import socket
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "_build/hadoop-validation"
+BLOCK = 8 * 1024 * 1024
+BINARY = ROOT / "_build/native/debug/build/cmd/moonhdfs/moonhdfs"
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def xml(path, properties):
+    root = ET.Element("configuration")
+    for name, value in properties.items():
+        prop = ET.SubElement(root, "property")
+        ET.SubElement(prop, "name").text = name
+        ET.SubElement(prop, "value").text = str(value)
+    ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+
+
+class Cluster:
+    def __init__(self, token_enabled):
+        import tempfile
+        self.root = Path(tempfile.mkdtemp(prefix=f"tokens-{token_enabled}-", dir=OUTPUT))
+        self.hdfs = Path(os.environ["HADOOP_HOME"]) / "bin/hdfs"
+        self.uri = f"hdfs://127.0.0.1:{port()}"
+        self.processes, self.logs, self.checks = [], [], []
+        self.token_enabled = token_enabled
+        self.env = os.environ.copy()
+        self.env.pop("HADOOP_USER_NAME", None)
+        self.env.update(HADOOP_HEAPSIZE_MAX="256m", HADOOP_OPTS="-Djava.net.preferIPv4Stack=true")
+        common = {
+            "dfs.namenode.name.dir": (self.root / "name").as_uri(),
+            "dfs.namenode.http-address": f"127.0.0.1:{port()}",
+            "dfs.replication": 3,
+            "dfs.blocksize": BLOCK,
+            "dfs.ls.limit": 3,
+            "dfs.bytes-per-checksum": 512,
+            "dfs.permissions.enabled": "true",
+            "dfs.block.access.token.enable": str(token_enabled).lower(),
+            "dfs.encrypt.data.transfer": "false",
+            "dfs.datanode.hostname": "127.0.0.1",
+            "dfs.namenode.datanode.registration.ip-hostname-check": "false",
+        }
+        self.configs = []
+        for index in range(4):
+            conf = self.root / f"conf-{index}"
+            conf.mkdir()
+            core = {"fs.defaultFS": self.uri, "hadoop.security.authentication": "simple",
+                    "hadoop.tmp.dir": self.root / f"tmp-{index}"}
+            specific = dict(common)
+            specific.update({
+                "dfs.datanode.data.dir": (self.root / f"data-{index}").as_uri(),
+                "dfs.datanode.address": f"127.0.0.1:{port()}",
+                "dfs.datanode.ipc.address": f"127.0.0.1:{port()}",
+                "dfs.datanode.http.address": f"127.0.0.1:{port()}",
+            })
+            xml(conf / "core-site.xml", core)
+            xml(conf / "hdfs-site.xml", specific)
+            logging = Path(os.environ["HADOOP_HOME"]) / "etc/hadoop/log4j.properties"
+            if logging.exists():
+                (conf / "log4j.properties").write_bytes(logging.read_bytes())
+            self.configs.append(conf)
+
+    def reference(self, *args, check=True):
+        result = subprocess.run([str(self.hdfs), "--config", str(self.configs[0]), *map(str, args)],
+                                env=self.env, capture_output=True, timeout=90)
+        with (self.root / "reference.log").open("ab") as log:
+            log.write(("COMMAND " + " ".join(map(str, args)) + "\n").encode())
+            log.write(result.stdout + result.stderr)
+        if check and result.returncode:
+            raise RuntimeError(f"Hadoop command failed: {args}: {result.stderr.decode(errors='replace')}")
+        return result
+
+    def start(self):
+        self.reference("namenode", "-format", "-force", "-nonInteractive")
+        for index, role in enumerate(["namenode", "datanode", "datanode", "datanode"]):
+            log = (self.root / f"{role}-{index}.log").open("wb")
+            self.logs.append(log)
+            process = subprocess.Popen([str(self.hdfs), "--config", str(self.configs[index]), role],
+                                       env=self.env, stdout=log, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+            self.processes.append(process)
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            if any(process.poll() is not None for process in self.processes):
+                raise RuntimeError("Hadoop daemon exited; inspect daemon logs")
+            report = self.reference("dfsadmin", "-report", check=False)
+            if report.returncode == 0 and b"Live datanodes (3)" in report.stdout:
+                self.reference("dfsadmin", "-safemode", "wait")
+                self.reference("dfs", "-mkdir", "-p", "/moonhdfs-test/pages")
+                return
+            time.sleep(1)
+        raise RuntimeError("three DataNodes did not become ready")
+
+    def cli(self, *args, ok=True):
+        result = subprocess.run([str(BINARY), *map(str, args)], capture_output=True, timeout=90)
+        with (self.root / "client.log").open("ab") as log:
+            log.write(("COMMAND " + " ".join(map(str, args)) + "\n").encode())
+            log.write(result.stdout + result.stderr)
+        if ok and result.returncode != 0:
+            raise RuntimeError(f"MoonHDFS failed: {args}: {result.stderr.decode(errors='replace')}")
+        if not ok and result.returncode == 0:
+            raise AssertionError(f"MoonHDFS unexpectedly succeeded: {args}")
+        return result
+
+    def read_case(self, kind, size):
+        source = self.root / "input.bin"
+        # Repeat all byte values, preserving embedded zeroes and a short last chunk.
+        pattern = bytes(range(256)) * 4096
+        with source.open("wb") as out:
+            remaining = size
+            while remaining:
+                part = pattern[:min(remaining, len(pattern))]
+                out.write(part)
+                remaining -= len(part)
+        expected = hashlib.sha256(source.read_bytes()).hexdigest()
+        path = f"/moonhdfs-test/{kind}-{size}"
+        self.reference("dfs", f"-Ddfs.checksum.type={kind}", "-put", source, path)
+        destination = self.root / f"download-{kind}-{size}.bin"
+        self.cli("get", self.uri + path, "reader", destination)
+        actual = hashlib.sha256(destination.read_bytes()).hexdigest()
+        if actual != expected or destination.stat().st_size != size:
+            raise AssertionError("download differs from Hadoop-uploaded input")
+        self.checks.append({"case": "full-read", "kind": kind, "size": size, "sha256": actual})
+        if size > 3 * BLOCK:
+            for offset, length in [(513, 800), (BLOCK - 3, BLOCK + 31), (size, 20), (size - 3, 100)]:
+                ranged = self.root / f"range-{kind}-{offset}.bin"
+                self.cli("get", self.uri + path, "reader", ranged, offset, length)
+                if ranged.read_bytes() != source.read_bytes()[offset:offset + length]:
+                    raise AssertionError("range differs from reference slice")
+                self.checks.append({"case": "range-read", "kind": kind, "offset": offset, "length": length})
+            fsck = self.reference("fsck", path, "-files", "-blocks", "-locations")
+            if b"HEALTHY" not in fsck.stdout or b"Live_repl=3" not in fsck.stdout:
+                raise AssertionError("expected healthy three-replica file")
+        # Files are released after verification to bound test-cluster disk use.
+        self.reference("dfs", "-rm", "-skipTrash", path)
+
+    def verify(self):
+        version = self.reference("version").stdout.decode()
+        if "Hadoop 3.4.2" not in version:
+            raise AssertionError("incorrect Hadoop baseline")
+        for kind in ["CRC32C", "CRC32"]:
+            sizes = [0, 1, 511, 512, 513, BLOCK - 1, BLOCK, BLOCK + 1, 3 * BLOCK + 17] if kind == "CRC32C" else [513, 3 * BLOCK + 17]
+            for size in sizes:
+                print(f"tokens={self.token_enabled} checksum={kind} bytes={size}", flush=True)
+                self.read_case(kind, size)
+        paths = [f"/moonhdfs-test/pages/entry-{i:02}" for i in range(10)]
+        self.reference("dfs", "-touchz", *paths)
+        listed = self.cli("ls", self.uri + "/moonhdfs-test/pages", "reader")
+        if listed.stdout.splitlines() != [f"entry-{i:02}".encode() for i in range(10)]:
+            raise AssertionError("real directory pagination lost or duplicated entries")
+        denied = "/moonhdfs-test/denied"
+        self.reference("dfs", "-touchz", denied)
+        self.reference("dfs", "-chmod", "600", denied)
+        self.cli("get", self.uri + denied, "reader", self.root / "denied.bin", ok=False)
+        self.cli("get", self.uri + "/moonhdfs-test/missing", "reader", self.root / "missing.bin", ok=False)
+        if list(self.root.glob("*.part")):
+            raise AssertionError("failed download left a temporary file")
+        self.checks.append({"case": "directory-pagination-and-errors", "passed": True})
+
+    def close(self):
+        for process in reversed(self.processes):
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGTERM)
+        for process in self.processes:
+            try:
+                process.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=5)
+        for log in self.logs:
+            log.close()
+
+
+def main():
+    if os.name != "posix" or not os.environ.get("HADOOP_HOME") or not os.environ.get("JAVA_HOME"):
+        raise SystemExit("Linux with HADOOP_HOME and JAVA_HOME is required")
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    reports = []
+    for tokens in [False, True]:
+        cluster = Cluster(tokens)
+        try:
+            cluster.start()
+            cluster.verify()
+            reports.append({"tokens": tokens, "status": "passed", "checks": cluster.checks})
+        finally:
+            cluster.close()
+            (OUTPUT / "report.json").write_text(json.dumps(reports, indent=2), encoding="utf-8")
+    print(json.dumps(reports, indent=2))
+
+
+if __name__ == "__main__":
+    main()

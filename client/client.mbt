@@ -6,6 +6,12 @@ pub(all) suberror ClientError {
   CallIdExhausted
   InvalidTimeout
   RandomUnavailable
+  NotFound(String)
+  NotFile(String)
+  InvalidRange
+  Unsupported(String)
+  BlockUnavailable(UInt64)
+  FileChanged
 }
 
 ///|
@@ -18,6 +24,8 @@ pub struct Client {
   mut next_call_id : Int32
   mut busy : Bool
   mut closed : Bool
+  mut reading : Bool
+  mut data_connection : @socket.Tcp?
 }
 
 ///|
@@ -57,6 +65,8 @@ pub async fn Client::connect(
       next_call_id: 0,
       busy: false,
       closed: false,
+      reading: false,
+      data_connection: None,
     }
   })
 }
@@ -66,6 +76,10 @@ pub fn Client::close(self : Client) -> Unit {
   if !self.closed {
     self.closed = true
     self.connection.close()
+    if self.data_connection is Some(connection) {
+      connection.close()
+      self.data_connection = None
+    }
   }
 }
 

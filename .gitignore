@@ -6,3 +6,5 @@ target/
 .env.*
 .local/
 *.log
+__pycache__/
+*.py[cod]

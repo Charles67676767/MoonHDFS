@@ -1,4 +1,8 @@
 ///|
+/// The current development release.
+pub let version : String = "0.1.1"
+
+///|
 /// The Hadoop ClientProtocol identity used by NameNode clients.
 pub let namenode_protocol : String = "org.apache.hadoop.hdfs.protocol.ClientProtocol"
 

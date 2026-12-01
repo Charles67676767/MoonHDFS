@@ -6,6 +6,8 @@ pub let ipc_version : Byte
 
 pub let namenode_protocol : String
 
+pub let version : String
+
 // Errors
 
 // Types and methods
