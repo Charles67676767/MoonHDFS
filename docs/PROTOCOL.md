@@ -16,8 +16,9 @@ Paths below refer to the Hadoop release tag linked above.
 | `namenode` | `hadoop-hdfs-project/hadoop-hdfs-client/src/main/proto/ClientNamenodeProtocol.proto`, `hdfs.proto` |
 | `datanode` | `hadoop-hdfs-project/hadoop-hdfs-client/src/main/proto/datatransfer.proto`, `hdfs.proto`; `hadoop-common-project/hadoop-common/src/main/proto/Security.proto` |
 | Data transfer preamble | `hadoop-hdfs-project/hadoop-hdfs-client/src/main/java/org/apache/hadoop/hdfs/protocol/datatransfer/DataTransferProtocol.java`, `Op.java` |
+| Read alignment and completion | `hadoop-hdfs-project/hadoop-hdfs-client/src/main/java/org/apache/hadoop/hdfs/client/impl/BlockReaderRemote.java`; `hadoop-hdfs-project/hadoop-hdfs/src/main/java/org/apache/hadoop/hdfs/server/datanode/BlockSender.java` |
 
-The independent tests in `tests/reference_server.py` construct wire messages from
+The independent tests in `tests/reference_server.py` and `tests/reference_read.py` construct wire messages from
 these field numbers using Python's standard library. CRC tests also use the
 published `123456789` check values: CRC32 `0xCBF43926`, CRC32C `0xE3069283`.
 The fixed DataNode packet fixture checks the network length, little-endian
@@ -30,16 +31,17 @@ READ_BLOCK request encoder.
 native CLI / application
           |
         client ---- config
-          |
-   ipc + namenode                 datanode ---- checksum
-          |                           |
-          +----------- wire ----------+
+        /    \
+ ipc + namenode   datanode ---- checksum
+        \          /
+            wire
 ```
 
 `client` uses the asynchronous TCP implementation in MoonBit's standard library.
 The protocol packages have no socket dependency and can be tested on native,
-WasmGC and JavaScript. The DataNode package is currently a protocol component;
-the native client does not yet connect to DataNodes or return file contents.
+WasmGC and JavaScript. The DataNode package contains portable protocol components;
+the native client connects to DataNodes and streams verified data through an
+asynchronous callback.
 
 ## Implemented wire behavior
 
@@ -58,6 +60,11 @@ the native client does not yet connect to DataNodes or return file contents.
   block identity, block token, offset, length and checksum request flag.
 - Complete DataNode packets validate packet/header lengths, required header
   fields, nonnegative offsets, terminal packet data length and CRC32/CRC32C.
+- Block locations preserve extended block identity, replica addresses and opaque
+  access tokens. Encrypted/erasure-coded layouts are explicitly unsupported.
+- Reads negotiate CRC32/CRC32C and validate chunk alignment, sequence numbers,
+  consecutive offsets and the trailing empty packet before sending CHECKSUM_OK.
+  Range callbacks receive only the requested bytes after complete chunk checking.
 
 ## Resource and lifecycle rules
 
@@ -75,6 +82,15 @@ failure closes the connection; the client currently performs no automatic retry.
 `close` is idempotent. Random 16-byte client IDs come from the standard library;
 tests may inject a fixed ID.
 
+`Client::read` allows one active read per client, requests block locations in
+windows covering up to 64 MiB of file data, and applies the configured timeout
+to each connection/handshake/packet operation. The callback is awaited before
+the next packet, providing backpressure. Closing the client also closes its
+active DataNode connection. Callback or read failures close the entire client.
+Zero-length and EOF reads still query block locations to enforce read permission.
+Files must be closed regular replicated files. Concurrent modification does not
+provide snapshot consistency; detected file-length changes abort the read.
+
 ## Compatibility boundaries
 
 The delivery scope of the first complete release is fixed in
@@ -84,15 +100,16 @@ specific coverage described there; they do not extend the cluster compatibility
 claim. The following describes current implementation status, not completion
 of that release scope.
 
-Current TCP validation uses controlled loopback peers, including an independently
-encoded Python peer. A real Hadoop cluster has not yet been used to establish
-end-to-end interoperability. The API is experimental and may change before a
-stable release.
+TCP validation includes independently encoded Python peers. A Linux workflow
+also runs `tests/hadoop_cluster.py` against a real Hadoop 3.4.2 NameNode and three
+DataNodes, with both CRC kinds and block-token settings; it saves results and
+daemon logs as CI artifacts. This verifies the read path, not the still-pending
+write path or all final acceptance criteria. The API remains experimental.
 
-Required for that release but not yet implemented: block-location discovery,
-DataNode network sessions, read-status acknowledgements, complete file
-reads/writes, lease renewal, normal replication pipelines, mkdir, rename and
-delete. Append/truncate, automatic failover/retries, pipeline recovery,
+Required for that release but not yet implemented: file creation/writes, lease
+renewal, normal write replication pipelines, mkdir, rename and delete. The full
+1 GiB resource/lifecycle acceptance suite also remains pending.
+Append/truncate, automatic failover/retries, pipeline recovery,
 Kerberos/SASL, encrypted transport and logical HA nameservices are outside the
 first complete release scope. URI parsing accepts explicit
 `hdfs://host[:port]/path` endpoints (default port 8020); it does not read Hadoop
