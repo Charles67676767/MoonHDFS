@@ -38,6 +38,7 @@ pub struct Client {
   mut closed : Bool
   mut reading : Bool
   mut data_connection : @socket.Tcp?
+  mut lease_connection : Client?
   uri : String
   user : String
 }

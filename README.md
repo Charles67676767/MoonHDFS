@@ -184,8 +184,7 @@ python tests/hadoop_cluster.py
 需要 Docker Engine 和 Docker Compose。先从 Apache 官方站点下载 Hadoop 3.4.2：
 
 ```sh
-curl -fL https://dlcdn.apache.org/hadoop/common/hadoop-3.4.2/hadoop-3.4.2.tar.gz -o docker/hadoop-3.4.2.tar.gz
-mkdir -p _build
+python docker/prepare.py
 docker compose up --build --abort-on-container-exit --exit-code-from verify
 docker compose down -v
 ```
@@ -195,6 +194,9 @@ docker compose down -v
 构建和集群数据存放在命名卷；`down -v` 清理本项目测试容器及命名卷。
 Native Linux CI 另外运行 `python tests/acceptance_resources.py`，测量 release 构建
 1 GiB 上传/下载内存，并验证生命周期、取消和续租；Docker 任务复现功能与故障矩阵。
+
+逐项检查与产物位置见 [验收证据索引](docs/VALIDATION.md)。准备脚本优先使用 Apache
+CDN，失败后尝试归档站，并在替换本地归档前校验内容。下载文件和所有生成产物均不入库。
 
 ## 许可证与参考
 

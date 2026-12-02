@@ -26,6 +26,7 @@ pub struct Client {
   mut closed : Bool
   mut reading : Bool
   mut data_connection : @socket.Tcp?
+  mut lease_connection : Client?
   uri : String
   user : String
 }
@@ -69,6 +70,7 @@ pub async fn Client::connect(
       closed: false,
       reading: false,
       data_connection: None,
+      lease_connection: None,
       uri,
       user,
     }
@@ -80,6 +82,10 @@ pub fn Client::close(self : Client) -> Unit {
   if !self.closed {
     self.closed = true
     self.connection.close()
+    if self.lease_connection is Some(lease) {
+      self.lease_connection = None
+      lease.close()
+    }
     if self.data_connection is Some(connection) {
       connection.close()
       self.data_connection = None

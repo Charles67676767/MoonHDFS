@@ -9,3 +9,4 @@ target/
 __pycache__/
 *.py[cod]
 docker/*.tar.gz
+docker/*.part

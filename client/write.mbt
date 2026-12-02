@@ -35,12 +35,21 @@ pub async fn Client::write(
     raise @wire.Malformed("missing created file status")
   }
   let lease = Client::connect(self.uri, self.user, timeout_ms=self.timeout_ms)
-  defer lease.close()
+  self.lease_connection = Some(lease)
+  defer {
+    self.lease_connection = None
+    lease.close()
+  }
   let mut total = 0UL
   @async.with_task_group(group => {
     group.spawn_bg(() => {
       while true {
-        @async.sleep(10000)
+        for _ in 0..<100 {
+          @async.sleep(100)
+          if self.closed {
+            raise Closed
+          }
+        }
         let request = @wire.Encoder::new()
         request.string(1, name)
         lease.call("renewLease", request.finish()) |> ignore
