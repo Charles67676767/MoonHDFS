@@ -15,14 +15,19 @@ Rust 存储运行时。
 
 ## 首个完整版本的交付范围
 
-完整客户端以 **Linux x86-64 native、Hadoop 3.4.2、SIMPLE 认证、单 NameNode 与
-三个 DataNode** 为验收环境，交付元数据与目录分页、完整/范围读取、流式创建写入、
-副本数 1 和 3、CRC32/CRC32C 校验，以及目录创建、重命名和删除。
+完整客户端以 **Linux x86-64 native、Hadoop 3.4.2** 为基线，在现有元数据、分页、
+完整/范围读取、1/3 副本写入、CRC32/CRC32C 和文件管理基础上，必须进一步交付：
 
-交付内容包含统一 CLI、三个真实集群样例、可复现集群、集成测试和 mooncakes.io
-发布。HA、Kerberos/SASL、加密、追加、截断及故障后的自动恢复属于后续版本。
-Windows 原生和 WasmGC/JavaScript 纯协议包按各自验证范围检查，不扩展为完整集群
-兼容性承诺。
+- Hadoop XML 配置、逻辑集群名称、双 NameNode HA 与有界安全重试。
+- 读取副本切换、单节点写入流水线恢复、追加、截断及 `hflush`/`hsync`。
+- 异步 Reader/Writer、有界连接池、并发隔离、背压、取消及资源管理。
+- 权限、所有者/组、时间和复制因子修改。
+- Kerberos 票据缓存/keytab、SASL 认证、完整性和隐私保护。
+- 扩展 CLI、完整场景样例、普通/HA/安全/组合集群测试，以及 mooncakes.io 发布。
+
+**上述扩展能力尚待实现和验收，不能从 0.1.2 的绿色 CI 推断其已完成。**
+0.1.2 的基础里程碑范围保存于 [历史范围](docs/ACCEPTANCE-0.1.2.md)，其 tag 保持原样。
+Windows 原生和 WasmGC/JavaScript 纯协议包按各自验证范围检查，不扩展为完整集群兼容性承诺。
 
 逐项通过条件、测试数据、错误语义、内存限制与发布证据统一见
 [首个完整版本验收标准](docs/ACCEPTANCE.md)。以下表格说明当前实现进度。
@@ -41,7 +46,8 @@ Windows 原生和 WasmGC/JavaScript 纯协议包按各自验证范围检查，�
 | CLI | 七个核心命令、帮助、版本和超时/副本/CRC/块配置；下载拒绝覆盖本地文件 |
 | 创建写入 | 已实现创建、分块流水线、1/3 副本、确认、续租、完成及显式覆盖 |
 | 创建目录、重命名和删除 | 已实现递归选项、精确目标重命名、冲突与缺失结果 |
-| 追加、截断、HA、Kerberos / SASL、加密传输 | 后续版本，不在首个完整版本验收范围内 |
+| 追加、截断、同步、HA、读取/写入恢复、Kerberos / SASL | 最终验收必需，尚未实现 |
+| Reader/Writer、连接池及扩展文件管理 | 最终验收必需，尚未实现；现有回调流接口继续保留 |
 
 `wire`、`config`、`ipc`、`namenode`、`checksum`、`datanode` 是可用于 native、
 WasmGC 和 JavaScript 的纯协议包；`client`、`cmd/stat` 和 `cmd/moonhdfs` 仅支持 native。

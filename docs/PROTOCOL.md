@@ -93,12 +93,13 @@ provide snapshot consistency; detected file-length changes abort the read.
 
 ## Compatibility boundaries
 
-The delivery scope of the first complete release is fixed in
-[ACCEPTANCE.md](ACCEPTANCE.md): Linux x86-64 native, Hadoop 3.4.2, SIMPLE
-authentication, one NameNode and three DataNodes. Other target checks have the
-specific coverage described there; they do not extend the cluster compatibility
-claim. The following describes current implementation status, not completion
-of that release scope.
+The final delivery scope is defined in [ACCEPTANCE.md](ACCEPTANCE.md), with
+Linux x86-64 native and Hadoop 3.4.2 as the baseline. HA, replica failover,
+pipeline recovery, append/truncate, synchronization and Kerberos/SASL are required
+for final acceptance but remain unimplemented. The earlier SIMPLE, single-NameNode
+scope is preserved in [ACCEPTANCE-0.1.2.md](ACCEPTANCE-0.1.2.md). Other target
+checks do not extend full cluster compatibility. The following describes the
+current 0.1.2 implementation, not completion of the final delivery scope.
 
 TCP validation includes independently encoded Python peers. A Linux workflow
 also runs `tests/hadoop_cluster.py` against a real Hadoop 3.4.2 NameNode and three
@@ -119,8 +120,8 @@ to 8 MiB, data packets to 32 KiB in the streaming writer, with 512-byte checksum
 Mkdir and create validate absolute paths and permission bits; rename uses an exact
 destination without overwrite; deletion requires an explicit recursive flag.
 Append/truncate, automatic failover/retries, pipeline recovery,
-Kerberos/SASL, encrypted transport and logical HA nameservices are outside the
-first complete release scope. URI parsing accepts explicit
+Kerberos/SASL, SASL privacy protection and logical HA nameservices are required
+by the final scope but not implemented in 0.1.2. URI parsing currently accepts explicit
 `hdfs://host[:port]/path` endpoints (default port 8020); it does not read Hadoop
 XML configuration or discover the active NameNode. File sizes, block identifiers
 and timestamps remain UInt64 values, including on JavaScript.
