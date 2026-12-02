@@ -3,6 +3,7 @@ import getpass
 import socket
 import struct
 import threading
+import time
 from urllib.parse import urlsplit
 
 from reference_server import receive, receive_frame, split_messages, fields, varint, delimited
@@ -96,13 +97,15 @@ class LossProxy:
                 upstream.sendall(struct.pack(">I", len(request)) + request)
                 response = receive_frame(upstream)
                 messages = split_messages(response)
-                if method == b"complete" and self.phase == "complete" and len(messages) == 2:
+                if method == b"complete" and self.phase.startswith("complete") and len(messages) == 2:
                     if fields(messages[1]).get(1) == 1:
                         self.dropped.set()
+                        if self.phase.endswith("timeout"):
+                            self.stop.wait(10)
                         return
                 if method == b"addBlock":
                     self.allocations += 1
-                    if self.phase == "ack" and len(messages) == 2:
+                    if self.phase.startswith("ack") and len(messages) == 2:
                         def node_id(value):
                             original = fields(value)
                             self.target = original[1].decode(), original[4]
@@ -125,6 +128,8 @@ class LossProxy:
             # The real three-node pipeline accepted this packet; lose its reply.
             receive_delimited(upstream)
             self.dropped.set()
+            if self.phase.endswith("timeout"):
+                self.stop.wait(10)
 
     def close(self):
         self.stop.set()
@@ -146,16 +151,19 @@ def check_uncertain_writes(cluster):
     user = getpass.getuser()
     source = cluster.root / "uncertain-source.bin"
     source.write_bytes(b"verified pipeline data")
-    for phase in ["ack", "complete"]:
+    for phase in ["ack", "ack-timeout", "complete", "complete-timeout"]:
         proxy = LossProxy(cluster, phase).start()
         path = f"/moonhdfs-test/uncertain-{phase}"
         try:
+            started = time.monotonic()
             result = cluster.cli("put", proxy.uri + path, user, source, "--timeout-ms", 2000, ok=False)
+            if phase.endswith("timeout") and time.monotonic() - started > 5:
+                raise AssertionError("write operation did not observe its timeout")
             if not proxy.dropped.is_set() or proxy.allocations != 1:
                 raise AssertionError("fault was not injected or write was retried")
             if b"Uploaded" in result.stdout:
                 raise AssertionError("unconfirmed write reported success")
-            if phase == "complete" and cluster.reference("dfs", "-cat", path).stdout != source.read_bytes():
+            if phase.startswith("complete") and cluster.reference("dfs", "-cat", path).stdout != source.read_bytes():
                 raise AssertionError("completion loss did not leave the expected completed file")
             cluster.checks.append({"case": f"E04-lost-{phase}", "passed": True})
         finally:

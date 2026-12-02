@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   MOONBIT_INSTALL_VERSION: "1.0.0-rc1+3c0520448"
 
@@ -79,7 +83,7 @@ jobs:
           python tests/reference_read.py
 
   hadoop-read:
-    name: Hadoop 3.4.2 read interoperability
+    name: Hadoop 3.4.2 read/write acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -148,6 +152,7 @@ jobs:
         run: |
           mkdir -p _build
           cp "$RUNNER_TEMP/hadoop-3.4.2.tar.gz" docker/hadoop-3.4.2.tar.gz
+          python3 docker/prepare.py
       - name: Build and run isolated cluster
         run: docker compose up --build --abort-on-container-exit --exit-code-from verify
       - name: Collect container evidence

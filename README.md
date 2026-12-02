@@ -9,7 +9,7 @@ NameNode RPC 和 DataNode 数据传输协议完成文件访问，不要求应用
 Rust 存储运行时。
 
 **当前开发版本为 0.1.2。** 已提供原生元数据客户端、完整/范围流式读取、流式写入
-和基本文件管理。工程验收正在进行；目前不应作为生产 HDFS 客户端
+和基本文件管理。验证状态以对应提交的 CI 和验收产物为准；目前不应作为生产 HDFS 客户端
 使用。协议参考基线为 Apache Hadoop 3.4.2。变更见 [CHANGELOG](CHANGELOG.md)，
 版本递增规则见 [版本约定](docs/VERSIONING.md)。
 
@@ -38,7 +38,7 @@ Windows 原生和 WasmGC/JavaScript 纯协议包按各自验证范围检查，�
 | DataNode READ_BLOCK | 网络会话、校验协商、包序号/偏移验证、读取完成确认 |
 | CRC32 / CRC32C | 增量计算、逐块校验、末尾短块及损坏检测 |
 | 文件流式读取与范围读取 | 已实现异步回调背压、跨块读取及范围裁剪；失败关闭连接，不自动重试 |
-| CLI | `--version`、`--help`、`stat`、`ls`、`get`；下载拒绝覆盖本地文件，成功后才置为最终输出 |
+| CLI | 七个核心命令、帮助、版本和超时/副本/CRC/块配置；下载拒绝覆盖本地文件 |
 | 创建写入 | 已实现创建、分块流水线、1/3 副本、确认、续租、完成及显式覆盖 |
 | 创建目录、重命名和删除 | 已实现递归选项、精确目标重命名、冲突与缺失结果 |
 | 追加、截断、HA、Kerberos / SASL、加密传输 | 后续版本，不在首个完整版本验收范围内 |
@@ -141,6 +141,20 @@ async fn main {
 回调完成后继续读取；回调失败或读取错误会关闭客户端。它目前仅支持已关闭的普通
 副本文件，不读取构建中、加密或纠删码文件，不自动切换副本重试。所有公开 API 可在各包的
 `pkg.generated.mbti` 中查看。
+
+写入 API 的输入是异步数据源，返回非空 `Bytes` 继续，返回 `None` 结束；每次输入
+最多 8 MiB。成功返回表示已收到流水线确认并完成 NameNode 的 complete：
+
+```moonbit
+let mut sent = false
+let count = client.write("/data/new.txt", () => {
+  if sent { None } else { sent = true; Some(b"MoonHDFS\n") }
+}, replication=3U)
+println("written=\{count}")
+```
+
+该片段使用已有的异步入口和客户端；目标父目录需存在。关闭客户端会关闭活动数据及
+续租连接，并中断等待中的写入；取消异步任务也会回收其后台续租任务。
 
 ## 验证
 

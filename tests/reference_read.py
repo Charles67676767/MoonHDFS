@@ -116,6 +116,9 @@ class PeerFixture:
             rpc, method, request = fields(rpc), fields(method), fields(request)
             call_id = rpc[3] >> 1
             self.requests.append(method[1])
+            if self.fault == "rpc-timeout":
+                self.stop.wait(10)
+                return
             path = request[1]
             if path == b"/denied" and method[1] == b"getBlockLocations":
                 header = (uint(1, call_id) + uint(2, 1)
@@ -173,6 +176,9 @@ class PeerFixture:
         end = min(len(data), (offset + length + 511) // 512 * 512)
         checksum = uint(1, self.kind) + uint(2, 512)
         peer.sendall(delimited(uint(1, 0) + blob(4, blob(1, checksum) + uint(2, first))))
+        if self.fault == "packet-timeout":
+            self.stop.wait(10)
+            return
         seq = 0
         for pos in range(first, end, 512):
             encoded = packet(
@@ -217,11 +223,11 @@ class StreamingTests(unittest.TestCase):
                 command = [str(BINARY), "get", peer.uri + path, "hdfs", str(destination)]
                 if offset is not None:
                     command += [str(offset), str(length)]
-                if fault == "timeout":
+                if fault in {"timeout", "rpc-timeout", "packet-timeout"}:
                     command += ["--timeout-ms", "2000"]
                 started = time.monotonic()
                 result = subprocess.run(command, capture_output=True, timeout=20)
-                if fault == "timeout":
+                if fault in {"timeout", "rpc-timeout", "packet-timeout"}:
                     self.assertLess(time.monotonic() - started, 5)
             if fault or path in {"/missing", "/denied"} or (offset is not None and (
                     offset > len(data) or length > (1 << 64) - 1 - offset)):
@@ -254,7 +260,7 @@ class StreamingTests(unittest.TestCase):
         self.download(b"abc", offset=1, length=(1 << 64) - 1)
 
     def test_protocol_failures_leave_no_success_file(self):
-        for fault in ["checksum", "sequence", "offset", "truncated", "terminal", "token", "timeout"]:
+        for fault in ["checksum", "sequence", "offset", "truncated", "terminal", "token", "timeout", "rpc-timeout", "packet-timeout"]:
             with self.subTest(fault=fault):
                 self.download(bytes(range(256)) * 8 + b"!", fault=fault)
 
@@ -265,6 +271,19 @@ class StreamingTests(unittest.TestCase):
             result = subprocess.run([str(BINARY), "get", peer.uri + "/test", "hdfs", str(destination)], capture_output=True, timeout=20)
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(destination.read_bytes(), b"original")
+
+    def test_connection_failure_is_bounded(self):
+        unused = socket.socket()
+        unused.bind(("127.0.0.1", 0))
+        port = unused.getsockname()[1]
+        unused.close()
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "not-created.bin"
+            started = time.monotonic()
+            result = subprocess.run([str(BINARY), "get", f"hdfs://127.0.0.1:{port}/test", "hdfs", str(target), "--timeout-ms", "2000"], capture_output=True, timeout=5)
+            self.assertLess(time.monotonic() - started, 5)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(target.exists())
 
     def test_cli_consumes_all_directory_pages(self):
         with fixture(b"") as peer:
