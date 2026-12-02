@@ -13,16 +13,16 @@ pub(all) suberror ChecksumError {
 
 ///|
 pub struct Crc32 {
-  polynomial : UInt32
+  priv table : Array[UInt32]
   mut state : UInt32
 }
 
 ///|
 pub fn Crc32::new(kind : Kind) -> Crc32 {
   {
-    polynomial: match kind {
-      Ieee => 0xedb88320U
-      Castagnoli => 0x82f63b78U
+    table: match kind {
+      Ieee => ieee_table
+      Castagnoli => castagnoli_table
     },
     state: 0xffffffffU,
   }
@@ -31,16 +31,33 @@ pub fn Crc32::new(kind : Kind) -> Crc32 {
 ///|
 pub fn Crc32::update(self : Crc32, bytes : BytesView) -> Unit {
   for byte in bytes {
-    self.state = self.state ^ byte.to_uint()
-    for _ in 0..<8 {
-      self.state = if (self.state & 1U) == 1U {
-        (self.state >> 1) ^ self.polynomial
-      } else {
-        self.state >> 1
-      }
-    }
+    let index = ((self.state ^ byte.to_uint()) & 255U).reinterpret_as_int()
+    self.state = (self.state >> 8) ^ self.table[index]
   }
 }
+
+///|
+fn crc_table(polynomial : UInt32) -> Array[UInt32] {
+  let table = []
+  for i in 0..<256 {
+    let mut value = i.reinterpret_as_uint()
+    for _ in 0..<8 {
+      value = if (value & 1U) == 1U {
+        (value >> 1) ^ polynomial
+      } else {
+        value >> 1
+      }
+    }
+    table.push(value)
+  }
+  table
+}
+
+///|
+let ieee_table : Array[UInt32] = crc_table(0xedb88320U)
+
+///|
+let castagnoli_table : Array[UInt32] = crc_table(0x82f63b78U)
 
 ///|
 pub fn Crc32::finish(self : Crc32) -> UInt32 {

@@ -17,7 +17,11 @@ pub async fn Client::write(
   if self.reading || self.busy {
     raise ConcurrentCall
   }
-  let name = "MoonHDFS-\{@env.now()}-\{self.client_id[0].to_int()}-\{self.client_id[1].to_int()}"
+  let identity = []
+  for byte in self.client_id {
+    identity.push(byte.to_int().to_string())
+  }
+  let name = "MoonHDFS-\{@env.now()}-\{identity.join("-")}"
   let request = @namenode.create_request(
     path, name, overwrite, replication, block_size, permission,
   )

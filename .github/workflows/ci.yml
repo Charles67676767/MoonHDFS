@@ -119,6 +119,8 @@ jobs:
         run: moon build --target native --deny-warn
       - name: Real NameNode and three DataNodes
         run: python tests/hadoop_cluster.py
+      - name: Large-file memory and lifecycle acceptance
+        run: python tests/acceptance_resources.py
       - name: Preserve interoperability logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -127,3 +129,4 @@ jobs:
           path: |
             _build/hadoop-validation/**/*.log
             _build/hadoop-validation/report.json
+            _build/hadoop-validation/resources.json

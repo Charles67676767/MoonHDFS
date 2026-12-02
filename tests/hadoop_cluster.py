@@ -22,6 +22,14 @@ BLOCK = 8 * 1024 * 1024
 BINARY = ROOT / "_build/native/debug/build/cmd/moonhdfs/moonhdfs.exe"
 
 
+def digest(path):
+    result = hashlib.sha256()
+    with Path(path).open("rb") as source:
+        while data := source.read(1024 * 1024):
+            result.update(data)
+    return result.hexdigest()
+
+
 def port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -63,6 +71,7 @@ class Cluster:
             "dfs.encrypt.data.transfer": "false",
             "dfs.datanode.hostname": "127.0.0.1",
             "dfs.namenode.datanode.registration.ip-hostname-check": "false",
+            "dfs.namenode.redundancy.considerLoad": "false",
         }
         self.configs = []
         for index in range(4):
@@ -141,21 +150,24 @@ class Cluster:
                 part = pattern[:min(remaining, len(pattern))]
                 out.write(part)
                 remaining -= len(part)
-        expected = hashlib.sha256(source.read_bytes()).hexdigest()
+        expected = digest(source)
         path = path or f"/moonhdfs-test/{kind}-{size}"
         uri = self.uri + quote(path, safe="/")
         self.reference("dfs", f"-Ddfs.checksum.type={kind}", "-put", source, path)
         destination = self.root / f"download-{kind}-{size}-{len(self.checks)}.bin"
         self.cli("get", uri, "reader", destination)
-        actual = hashlib.sha256(destination.read_bytes()).hexdigest()
+        actual = digest(destination)
         if actual != expected or destination.stat().st_size != size:
             raise AssertionError("download differs from Hadoop-uploaded input")
         self.checks.append({"case": "full-read", "kind": kind, "size": size, "sha256": actual, "path": path})
         if size > 3 * BLOCK:
             for offset, length in [(513, 800), (BLOCK - 3, BLOCK + 31), (size, 20), (size - 3, 100)]:
-                ranged = self.root / f"range-{kind}-{offset}.bin"
+                ranged = self.root / f"range-{kind}-{size}-{offset}.bin"
                 self.cli("get", uri, "reader", ranged, offset, length)
-                if ranged.read_bytes() != source.read_bytes()[offset:offset + length]:
+                with source.open("rb") as reference:
+                    reference.seek(offset)
+                    expected_range = reference.read(length)
+                if ranged.read_bytes() != expected_range:
                     raise AssertionError("range differs from reference slice")
                 self.checks.append({"case": "range-read", "kind": kind, "offset": offset, "length": length})
             fsck = self.reference("fsck", path, "-files", "-blocks", "-locations")
@@ -194,7 +206,9 @@ class Cluster:
         user = getpass.getuser()
         base = "/moonhdfs-test/writes"
         self.cli("mkdir", self.uri + base + "/nested", user, "--parents")
-        for size in [0, 513, BLOCK + 1, 3 * BLOCK + 17]:
+        cases = [(size, 3, "CRC32C") for size in [0, 1, 511, 512, 513, BLOCK - 1, BLOCK, BLOCK + 1, 3 * BLOCK + 17]]
+        cases += [(size, replicas, kind) for replicas, kind in [(1, "CRC32C"), (3, "CRC32")] for size in [513, 3 * BLOCK + 17]]
+        for size, replicas, kind in cases:
             source = self.root / "upload.bin"
             pattern = bytes(range(256)) * 4096
             with source.open("wb") as out:
@@ -204,15 +218,19 @@ class Cluster:
                     out.write(piece)
                     remaining -= len(piece)
             path = base + f"/nested/file-{size}"
-            self.cli("put", self.uri + path, user, source)
+            self.cli("put", self.uri + path, user, source, "--replication", replicas, "--checksum", kind)
             restored = self.root / f"written-{size}.bin"
             self.reference("dfs", "-get", path, restored)
             if source.read_bytes() != restored.read_bytes():
                 raise AssertionError("MoonHDFS upload differs from Hadoop download")
+            if size > 3 * BLOCK:
+                fsck = self.reference("fsck", path, "-files", "-blocks", "-locations")
+                if b"HEALTHY" not in fsck.stdout or f"Live_repl={replicas}".encode() not in fsck.stdout:
+                    raise AssertionError("uploaded replica count mismatch")
             self.cli("put", self.uri + path, user, source, ok=False)
             self.cli("mv", self.uri + path, user, path + "-moved")
             self.cli("rm", self.uri + path + "-moved", user)
-            self.checks.append({"case": "write-rename-delete", "size": size, "replication": 3})
+            self.checks.append({"case": "write-rename-delete", "size": size, "replication": replicas, "kind": kind})
         source.write_bytes(b"replacement")
         self.cli("put", self.uri + base + "/overwrite", user, source)
         source.write_bytes(b"new contents")
@@ -223,6 +241,20 @@ class Cluster:
         self.cli("rm", self.uri + base, user, ok=False)
         self.cli("rm", self.uri + base, user, "--recursive")
         self.cli("rm", self.uri + base, user, "--recursive", ok=False)
+        samples = base + "-samples"
+        self.cli("mkdir", self.uri + samples, user)
+        for i in range(5):
+            source.write_bytes(b"one\ntwo\n")
+            self.cli("put", self.uri + samples + f"/log-{i}", user, source)
+        aggregate = ROOT / "_build/native/debug/build/cmd/aggregate/aggregate.exe"
+        result = subprocess.run([str(aggregate), self.uri, user, samples, samples + "-result"], capture_output=True, timeout=90)
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode(errors="replace"))
+        if self.reference("dfs", "-cat", samples + "-result").stdout != b"files=5 lines=10 bytes=40\n":
+            raise AssertionError("aggregation result mismatch")
+        self.checks.append({"case": "S01-aggregation-read-process-write", "passed": True})
+        self.cli("rm", self.uri + samples, user, "--recursive")
+        self.cli("rm", self.uri + samples + "-result", user)
 
     def close(self):
         for process in reversed(self.processes):

@@ -15,6 +15,9 @@ fn help() -> Unit {
   println("       moonhdfs rm URI USER [--recursive]")
   println("       moonhdfs --version | --help")
   println(
+    "Options: --timeout-ms N --replication N --checksum CRC32|CRC32C --block-size BYTES",
+  )
+  println(
     "SIMPLE authentication; get refuses to overwrite existing local files.",
   )
 }
@@ -52,7 +55,44 @@ async fn main {
 
 ///|
 async fn run() -> Unit {
-  let args = @env.args()
+  let raw = @env.args()
+  let args = []
+  let mut timeout = 10000
+  let mut replication = 3U
+  let mut checksum = @checksum.Castagnoli
+  let mut block_size = 8UL * 1024UL * 1024UL
+  let mut i = 0
+  while i < raw.length() {
+    if ["--timeout-ms", "--replication", "--checksum", "--block-size"].contains(
+        raw[i],
+      ) {
+      if i + 1 >= raw.length() {
+        raise Usage
+      }
+      match raw[i] {
+        "--timeout-ms" => timeout = @string.parse_int(raw[i + 1])
+        "--replication" => {
+          let value = @string.parse_uint64(raw[i + 1])
+          if value == 0UL || value > 65535UL {
+            raise Usage
+          }
+          replication = value.to_uint()
+        }
+        "--checksum" =>
+          checksum = match raw[i + 1] {
+            "CRC32" => @checksum.Ieee
+            "CRC32C" => @checksum.Castagnoli
+            _ => raise Usage
+          }
+        "--block-size" => block_size = @string.parse_uint64(raw[i + 1])
+        _ => raise Usage
+      }
+      i += 2
+    } else {
+      args.push(raw[i])
+      i += 1
+    }
+  }
   if args.length() == 2 && args[1] == "--version" {
     println(@hdfs.version)
     return
@@ -99,7 +139,7 @@ async fn run() -> Unit {
   } else {
     None
   }
-  let client = @client.Client::connect(args[2], args[3])
+  let client = @client.Client::connect(args[2], args[3], timeout_ms=timeout)
   defer client.close()
   match command {
     "stat" => {
@@ -140,6 +180,9 @@ async fn run() -> Unit {
         endpoint.path,
         () => input.read(),
         overwrite=args.length() == 6,
+        replication~,
+        checksum~,
+        block_size~,
       )
       println("Uploaded \{count} bytes")
     }

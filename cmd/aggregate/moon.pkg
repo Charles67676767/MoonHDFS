@@ -1,0 +1,10 @@
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "charles67676767/moonhdfs/client",
+  "charles67676767/moonhdfs/namenode",
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+}
