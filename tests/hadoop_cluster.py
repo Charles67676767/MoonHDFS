@@ -274,6 +274,13 @@ class Cluster:
         self.cli("rm", self.uri + samples + "-result", user)
         from fault_proxy import check_uncertain_writes
         check_uncertain_writes(self)
+        for sample in ["data_processing", "file_management", "range_read"]:
+            result = subprocess.run(["bash", str(ROOT / "examples" / (sample + ".sh")), self.uri, user], cwd=ROOT, capture_output=True, timeout=180)
+            with (self.root / "examples.log").open("ab") as log:
+                log.write(result.stdout + result.stderr)
+            if result.returncode:
+                raise RuntimeError(f"example {sample} failed: {result.stderr.decode(errors='replace')}")
+            self.checks.append({"case": "example-" + sample, "passed": True})
 
     def close(self):
         for process in reversed(self.processes):
