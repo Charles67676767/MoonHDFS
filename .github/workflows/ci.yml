@@ -145,16 +145,19 @@ jobs:
           key: hadoop-3.4.2-linux-x64-79a383e156022d66
           fail-on-cache-miss: true
       - name: Prepare verified distribution
-        run: cp "$RUNNER_TEMP/hadoop-3.4.2.tar.gz" docker/hadoop-3.4.2.tar.gz
+        run: |
+          mkdir -p _build
+          cp "$RUNNER_TEMP/hadoop-3.4.2.tar.gz" docker/hadoop-3.4.2.tar.gz
       - name: Build and run isolated cluster
         run: docker compose up --build --abort-on-container-exit --exit-code-from verify
       - name: Collect container evidence
         if: always()
         run: |
           mkdir -p _build/docker-validation
+          docker compose logs --no-color > _build/docker-validation/compose.log
           container_id=$(docker compose ps -aq verify)
           if [ -n "$container_id" ]; then
-            docker cp "$container_id:/workspace/_build/hadoop-validation/." _build/docker-validation/
+            docker cp "$container_id:/workspace/_build/hadoop-validation/." _build/docker-validation/ || true
           fi
       - uses: actions/upload-artifact@v4
         if: always()

@@ -185,6 +185,7 @@ python tests/hadoop_cluster.py
 
 ```sh
 curl -fL https://dlcdn.apache.org/hadoop/common/hadoop-3.4.2/hadoop-3.4.2.tar.gz -o docker/hadoop-3.4.2.tar.gz
+mkdir -p _build
 docker compose up --build --abort-on-container-exit --exit-code-from verify
 docker compose down -v
 ```
