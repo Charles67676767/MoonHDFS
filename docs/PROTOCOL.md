@@ -103,12 +103,21 @@ of that release scope.
 TCP validation includes independently encoded Python peers. A Linux workflow
 also runs `tests/hadoop_cluster.py` against a real Hadoop 3.4.2 NameNode and three
 DataNodes, with both CRC kinds and block-token settings; it saves results and
-daemon logs as CI artifacts. This verifies the read path, not the still-pending
-write path or all final acceptance criteria. The API remains experimental.
+daemon logs as CI artifacts. It verifies read/write interoperability, filesystem
+mutations, full metadata parity, examples and lost packet/completion replies.
+`tests/acceptance_resources.py` measures release-build 1 GiB transfers and checks
+connection release, cancellation and lease renewal. Compose repeats the functional
+suite in a pinned Java 11 image. Results are tied to the tested commit.
 
-Required for that release but not yet implemented: file creation/writes, lease
-renewal, normal write replication pipelines, mkdir, rename and delete. The full
-1 GiB resource/lifecycle acceptance suite also remains pending.
+File creation/writes, normal write replication pipelines, lease renewal, mkdir,
+rename and delete are implemented. Packet acknowledgements must cover all allocated
+replicas. A separate IPC connection renews the lease while the source is awaited;
+the task group cancels renewal before returning. Successful writes require the
+NameNode complete result. Write failures may leave a partial or completed file;
+the client does not retry mutations or promise rollback. Source chunks are limited
+to 8 MiB, data packets to 32 KiB in the streaming writer, with 512-byte checksum chunks.
+Mkdir and create validate absolute paths and permission bits; rename uses an exact
+destination without overwrite; deletion requires an explicit recursive flag.
 Append/truncate, automatic failover/retries, pipeline recovery,
 Kerberos/SASL, encrypted transport and logical HA nameservices are outside the
 first complete release scope. URI parsing accepts explicit

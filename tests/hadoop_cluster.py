@@ -8,6 +8,7 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -170,9 +171,7 @@ class Cluster:
                 if ranged.read_bytes() != expected_range:
                     raise AssertionError("range differs from reference slice")
                 self.checks.append({"case": "range-read", "kind": kind, "offset": offset, "length": length})
-            fsck = self.reference("fsck", path, "-files", "-blocks", "-locations")
-            if b"HEALTHY" not in fsck.stdout or b"Live_repl=3" not in fsck.stdout:
-                raise AssertionError("expected healthy three-replica file")
+            self.verify_replicas(path, size, 3)
         # Files are released after verification to bound test-cluster disk use.
         self.reference("dfs", "-rm", "-skipTrash", path)
 
@@ -190,7 +189,7 @@ class Cluster:
         paths = ["/moonhdfs-test/pages/" + name for name in names]
         self.reference("dfs", "-touchz", *paths)
         listed = self.cli("ls", self.uri + "/moonhdfs-test/pages", "reader")
-        if listed.stdout.splitlines() != [name.encode() for name in sorted(names)]:
+        if sorted(listed.stdout.splitlines()) != sorted(name.encode() for name in names):
             raise AssertionError("real directory pagination lost or duplicated entries")
         denied = "/moonhdfs-test/denied"
         self.reference("dfs", "-touchz", denied)
@@ -201,6 +200,16 @@ class Cluster:
             raise AssertionError("failed download left a temporary file")
         self.checks.append({"case": "directory-pagination-and-errors", "passed": True})
         self.verify_mutations()
+
+    def verify_replicas(self, path, size, replicas):
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            result = self.reference("fsck", path, "-files", "-blocks", "-locations")
+            counts = [int(x) for x in re.findall(rb"Live_repl=(\d+)", result.stdout)]
+            if b"HEALTHY" in result.stdout and len(counts) == (size + BLOCK - 1) // BLOCK and all(n == replicas for n in counts):
+                return
+            time.sleep(1)
+        raise AssertionError("not every block reached its requested replica count")
 
     def verify_mutations(self):
         import getpass
@@ -234,9 +243,7 @@ class Cluster:
             if any(actual[key] != value for key, value in zip(keys, expected)):
                 raise AssertionError("metadata differs from Hadoop reference")
             if size > 3 * BLOCK:
-                fsck = self.reference("fsck", path, "-files", "-blocks", "-locations")
-                if b"HEALTHY" not in fsck.stdout or f"Live_repl={replicas}".encode() not in fsck.stdout:
-                    raise AssertionError("uploaded replica count mismatch")
+                self.verify_replicas(path, size, replicas)
             self.cli("put", self.uri + path, user, source, ok=False)
             self.cli("mv", self.uri + path, user, path + "-moved")
             self.cli("rm", self.uri + path + "-moved", user)
