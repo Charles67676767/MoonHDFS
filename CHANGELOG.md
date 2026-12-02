@@ -2,10 +2,8 @@
 
 ## Unreleased
 
-- 扩大最终验收范围：配置与 HA、读取副本切换、写入流水线恢复、追加/截断/同步、
-  Reader/Writer 与连接管理、扩展文件管理、Kerberos/SASL 及安全传输。
-- 明确 21 项新增必验条件和四类集群配置；扩展功能尚未实现，不沿用基础 CI 的通过状态。
-- 保留 0.1.2 基础里程碑范围和已有 tag；此次只更新范围与文档，不修改包版本。
+- 整理功能状态、兼容性、开发路线和测试文档。
+- 统一资源测量脚本及 CI 任务的命名。
 
 ## 0.1.2
 
@@ -16,7 +14,7 @@
 - 增加固定基础镜像和 Hadoop 校验值的 Docker Compose 复现，以及相应 CI。
 - CRC 计算改为查表，保留已知向量与增量验证。
 
-验证记录以对应提交的 CI 和验收产物为准。mooncakes.io 包发布仍暂缓。
+验证记录以对应提交的 CI 和测试产物为准。mooncakes.io 包发布仍暂缓。
 
 ## 0.1.1
 
@@ -29,8 +27,8 @@
 - 增加 Hadoop 3.4.2 单 NameNode、三 DataNode 读取互操作脚本和 CI 任务，分别验证
   块访问令牌开关、CRC32/CRC32C、真实跨块读取及权限错误。
 
-该版本仍为 pre-alpha。HDFS 写入、文件管理修改操作、完整资源验收及 mooncakes.io
-发布仍待完成；完整验收范围见 [ACCEPTANCE.md](docs/ACCEPTANCE.md)。
+该版本仍为 pre-alpha。HDFS 写入、文件管理修改操作、完整资源测试及 mooncakes.io
+发布仍待完成；开发计划见 [ROADMAP.md](docs/ROADMAP.md)。
 
 ## 0.1.0
 

@@ -281,7 +281,7 @@ class Cluster:
             raise RuntimeError(result.stderr.decode(errors="replace"))
         if self.reference("dfs", "-cat", samples + "-result").stdout != b"files=5 lines=10 bytes=40\n":
             raise AssertionError("aggregation result mismatch")
-        self.checks.append({"case": "S01-aggregation-read-process-write", "passed": True})
+        self.checks.append({"case": "aggregation-read-process-write", "passed": True})
         self.cli("rm", self.uri + samples, user, "--recursive")
         self.cli("rm", self.uri + samples + "-result", user)
         from fault_proxy import check_uncertain_writes
@@ -302,7 +302,7 @@ class Cluster:
         expected[-1] = expected[-1].replace("regular file", "file")
         if any(actual[key] != value for key, value in zip(keys, expected)):
             raise AssertionError("metadata differs from Hadoop reference")
-        self.checks.append({"case": "M01-metadata-parity", "path": path, "type": actual["type"]})
+        self.checks.append({"case": "metadata-parity", "path": path, "type": actual["type"]})
 
     def close(self):
         for process in reversed(self.processes):

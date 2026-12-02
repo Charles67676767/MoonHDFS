@@ -1,4 +1,4 @@
-"""Release-build 1 GiB streaming and in-process lifecycle acceptance."""
+"""Release-build 1 GiB streaming resource measurements and lifecycle checks."""
 import getpass
 import json
 import os

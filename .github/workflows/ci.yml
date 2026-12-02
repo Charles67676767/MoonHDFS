@@ -83,7 +83,7 @@ jobs:
           python tests/reference_read.py
 
   hadoop-read:
-    name: Hadoop 3.4.2 read/write acceptance
+    name: Hadoop 3.4.2 read/write integration
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -123,8 +123,8 @@ jobs:
         run: moon build --target native --deny-warn
       - name: Real NameNode and three DataNodes
         run: python tests/hadoop_cluster.py
-      - name: Large-file memory and lifecycle acceptance
-        run: python tests/acceptance_resources.py
+      - name: Large-file memory and lifecycle checks
+        run: python tests/resource_usage.py
       - name: Preserve interoperability logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -155,7 +155,7 @@ jobs:
           python3 docker/prepare.py
       - name: Build and run isolated cluster
         run: docker compose up --build --abort-on-container-exit --exit-code-from verify
-      - name: Collect container evidence
+      - name: Collect container logs
         if: always()
         run: |
           mkdir -p _build/docker-validation

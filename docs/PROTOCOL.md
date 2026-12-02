@@ -91,37 +91,30 @@ Zero-length and EOF reads still query block locations to enforce read permission
 Files must be closed regular replicated files. Concurrent modification does not
 provide snapshot consistency; detected file-length changes abort the read.
 
-## Compatibility boundaries
+## Compatibility and development status
 
-The final delivery scope is defined in [ACCEPTANCE.md](ACCEPTANCE.md), with
-Linux x86-64 native and Hadoop 3.4.2 as the baseline. HA, replica failover,
-pipeline recovery, append/truncate, synchronization and Kerberos/SASL are required
-for final acceptance but remain unimplemented. The earlier SIMPLE, single-NameNode
-scope is preserved in [ACCEPTANCE-0.1.2.md](ACCEPTANCE-0.1.2.md). Other target
-checks do not extend full cluster compatibility. The following describes the
-current 0.1.2 implementation, not completion of the final delivery scope.
+The complete network client currently targets Linux x86-64 native, Hadoop 3.4.2,
+SIMPLE authentication, one NameNode and ordinary replicated files. Windows native
+and portable protocol targets have the coverage described in [TESTING.md](TESTING.md).
+They do not imply full cluster compatibility on every platform.
 
-TCP validation includes independently encoded Python peers. A Linux workflow
-also runs `tests/hadoop_cluster.py` against a real Hadoop 3.4.2 NameNode and three
-DataNodes, with both CRC kinds and block-token settings; it saves results and
-daemon logs as CI artifacts. It verifies read/write interoperability, filesystem
-mutations, full metadata parity, examples and lost packet/completion replies.
-`tests/acceptance_resources.py` measures release-build 1 GiB transfers and checks
-connection release, cancellation and lease renewal. Compose repeats the functional
-suite in a pinned Java 11 image. Results are tied to the tested commit.
+Independent Python peers validate wire encodings and failure paths. Linux CI also
+runs `tests/hadoop_cluster.py` against a real NameNode and three DataNodes, with
+both CRC kinds and block-token settings. It checks read/write interoperability,
+filesystem operations, metadata, examples and lost packet/completion replies.
+`tests/resource_usage.py` measures release-build 1 GiB transfers and lifecycle
+behavior. Compose repeats the functional suite in a pinned Java 11 image.
 
-File creation/writes, normal write replication pipelines, lease renewal, mkdir,
-rename and delete are implemented. Packet acknowledgements must cover all allocated
-replicas. A separate IPC connection renews the lease while the source is awaited;
-the task group cancels renewal before returning. Successful writes require the
-NameNode complete result. Write failures may leave a partial or completed file;
-the client does not retry mutations or promise rollback. Source chunks are limited
-to 8 MiB, data packets to 32 KiB in the streaming writer, with 512-byte checksum chunks.
-Mkdir and create validate absolute paths and permission bits; rename uses an exact
-destination without overwrite; deletion requires an explicit recursive flag.
-Append/truncate, automatic failover/retries, pipeline recovery,
-Kerberos/SASL, SASL privacy protection and logical HA nameservices are required
-by the final scope but not implemented in 0.1.2. URI parsing currently accepts explicit
-`hdfs://host[:port]/path` endpoints (default port 8020); it does not read Hadoop
-XML configuration or discover the active NameNode. File sizes, block identifiers
-and timestamps remain UInt64 values, including on JavaScript.
+File creation/writes, normal replication pipelines, lease renewal, mkdir, rename
+and delete are implemented. Packet acknowledgements cover all allocated replicas.
+A separate IPC connection renews the lease while the source is awaited; the task
+group cancels renewal before returning. Successful writes require NameNode complete.
+Failures may leave a partial or completed file; the current client does not retry
+mutations or promise rollback. Source chunks are limited to 8 MiB, streaming packets
+to 32 KiB, and checksum chunks to 512 bytes.
+
+URI parsing currently accepts explicit `hdfs://host[:port]/path` endpoints, with
+default port 8020. XML configuration, logical HA nameservices, replica failover,
+pipeline recovery, append/truncate, synchronization and Kerberos/SASL are planned
+but unimplemented. See [ROADMAP.md](ROADMAP.md) for development order. File sizes,
+block identifiers and timestamps remain UInt64 values, including on JavaScript.

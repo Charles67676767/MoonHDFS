@@ -9,28 +9,23 @@ NameNode RPC 和 DataNode 数据传输协议完成文件访问，不要求应用
 Rust 存储运行时。
 
 **当前开发版本为 0.1.2。** 已提供原生元数据客户端、完整/范围流式读取、流式写入
-和基本文件管理。验证状态以对应提交的 CI 和验收产物为准；目前不应作为生产 HDFS 客户端
+和基本文件管理。验证状态以对应提交的 CI 和测试产物为准；目前不应作为生产 HDFS 客户端
 使用。协议参考基线为 Apache Hadoop 3.4.2。变更见 [CHANGELOG](CHANGELOG.md)，
 版本递增规则见 [版本约定](docs/VERSIONING.md)。
 
-## 首个完整版本的交付范围
+## 支持范围与开发方向
 
-完整客户端以 **Linux x86-64 native、Hadoop 3.4.2** 为基线，在现有元数据、分页、
-完整/范围读取、1/3 副本写入、CRC32/CRC32C 和文件管理基础上，必须进一步交付：
+当前完整网络客户端支持 **Linux x86-64 native、Hadoop 3.4.2、SIMPLE 认证、
+单 NameNode 和普通副本文件**。已实现元数据、分页、完整/范围读取、1/3 副本写入、
+CRC32/CRC32C 和基本文件管理。
 
-- Hadoop XML 配置、逻辑集群名称、双 NameNode HA 与有界安全重试。
-- 读取副本切换、单节点写入流水线恢复、追加、截断及 `hflush`/`hsync`。
-- 异步 Reader/Writer、有界连接池、并发隔离、背压、取消及资源管理。
-- 权限、所有者/组、时间和复制因子修改。
-- Kerberos 票据缓存/keytab、SASL 认证、完整性和隐私保护。
-- 扩展 CLI、完整场景样例、普通/HA/安全/组合集群测试，以及 mooncakes.io 发布。
+后续计划包括 Hadoop XML 配置与逻辑集群名称、HA、读取副本切换、写入流水线恢复、
+追加/截断/同步、Reader/Writer 与连接池、更多文件管理操作，以及 Kerberos/SASL。
+**这些扩展尚未实现，现有 CI 结果只覆盖当前版本。** 具体顺序见
+[开发路线](docs/ROADMAP.md)。
 
-**上述扩展能力尚待实现和验收，不能从 0.1.2 的绿色 CI 推断其已完成。**
-0.1.2 的基础里程碑范围保存于 [历史范围](docs/ACCEPTANCE-0.1.2.md)，其 tag 保持原样。
-Windows 原生和 WasmGC/JavaScript 纯协议包按各自验证范围检查，不扩展为完整集群兼容性承诺。
-
-逐项通过条件、测试数据、错误语义、内存限制与发布证据统一见
-[首个完整版本验收标准](docs/ACCEPTANCE.md)。以下表格说明当前实现进度。
+Windows 原生及 WasmGC/JavaScript 纯协议包按下表和[测试说明](docs/TESTING.md)
+检查，不扩展为完整集群兼容性保证。
 
 ## 当前能力
 
@@ -46,8 +41,8 @@ Windows 原生和 WasmGC/JavaScript 纯协议包按各自验证范围检查，�
 | CLI | 七个核心命令、帮助、版本和超时/副本/CRC/块配置；下载拒绝覆盖本地文件 |
 | 创建写入 | 已实现创建、分块流水线、1/3 副本、确认、续租、完成及显式覆盖 |
 | 创建目录、重命名和删除 | 已实现递归选项、精确目标重命名、冲突与缺失结果 |
-| 追加、截断、同步、HA、读取/写入恢复、Kerberos / SASL | 最终验收必需，尚未实现 |
-| Reader/Writer、连接池及扩展文件管理 | 最终验收必需，尚未实现；现有回调流接口继续保留 |
+| 追加、截断、同步、HA、读取/写入恢复、Kerberos / SASL | 开发计划，尚未实现 |
+| Reader/Writer、连接池及扩展文件管理 | 开发计划；现有回调流接口继续保留 |
 
 `wire`、`config`、`ipc`、`namenode`、`checksum`、`datanode` 是可用于 native、
 WasmGC 和 JavaScript 的纯协议包；`client`、`cmd/stat` 和 `cmd/moonhdfs` 仅支持 native。
@@ -194,10 +189,10 @@ moon build --target native --deny-warn
 python tests/hadoop_cluster.py
 ```
 
-脚本只启动和停止自身测试进程，状态位于 `_build/hadoop-validation/`。尚未验证的
-完整验证结果由 CI 的 `report.json`、`resources.json` 和容器日志确认；包发布仍暂缓，当前尚未完成
-[最终验收](docs/ACCEPTANCE.md)。协议范围、参考来源与现有限制见
-[协议说明](docs/PROTOCOL.md)，开发顺序见 [路线图](docs/ROADMAP.md)。
+脚本只启动和停止自身测试进程，状态位于 `_build/hadoop-validation/`。
+`report.json`、`resources.json` 和容器日志记录对应提交的结果；测试方法、报告位置和
+已知覆盖不足见[测试说明](docs/TESTING.md)。协议和参考来源见
+[协议说明](docs/PROTOCOL.md)，开发顺序见[路线图](docs/ROADMAP.md)。
 
 ## Docker Compose 复现
 
@@ -212,10 +207,10 @@ docker compose down -v
 构建会验证分发包 SHA-512；Java 11 基础镜像以内容摘要固定。测试在一个隔离容器
 内启动一个 NameNode 和三个独立 DataNode 进程，不发布宿主端口。源码只读挂载，
 构建和集群数据存放在命名卷；`down -v` 清理本项目测试容器及命名卷。
-Native Linux CI 另外运行 `python tests/acceptance_resources.py`，测量 release 构建
+Native Linux CI 另外运行 `python tests/resource_usage.py`，测量 release 构建
 1 GiB 上传/下载内存，并验证生命周期、取消和续租；Docker 任务复现功能与故障矩阵。
 
-逐项检查与产物位置见 [验收证据索引](docs/VALIDATION.md)。准备脚本优先使用 Apache
+逐项检查与产物位置见 [测试说明](docs/TESTING.md)。准备脚本优先使用 Apache
 CDN，失败后尝试归档站，并在替换本地归档前校验内容。下载文件和所有生成产物均不入库。
 
 ## 许可证与参考

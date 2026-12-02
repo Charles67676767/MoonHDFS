@@ -165,7 +165,7 @@ def check_uncertain_writes(cluster):
                 raise AssertionError("unconfirmed write reported success")
             if phase.startswith("complete") and cluster.reference("dfs", "-cat", path).stdout != source.read_bytes():
                 raise AssertionError("completion loss did not leave the expected completed file")
-            cluster.checks.append({"case": f"E04-lost-{phase}", "passed": True})
+            cluster.checks.append({"case": f"lost-{phase}", "passed": True})
         finally:
             proxy.close()
             cluster.reference("dfs", "-rm", "-skipTrash", path, check=False)
