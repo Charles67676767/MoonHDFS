@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import random
 import signal
 import socket
 import subprocess
@@ -141,14 +142,20 @@ class Cluster:
             raise AssertionError(f"MoonHDFS unexpectedly succeeded: {args}")
         return result
 
-    def read_case(self, kind, size, path=None):
+    def read_case(self, kind, size, path=None, content=None):
         source = self.root / "input.bin"
         # Repeat all byte values, preserving embedded zeroes and a short last chunk.
         pattern = bytes(range(256)) * 4096
+        rng = random.Random(42)
         with source.open("wb") as out:
-            remaining = size
+            remaining = size if content is None else 0
+            if content is not None:
+                if len(content) != size:
+                    raise AssertionError("incorrect fixture size")
+                out.write(content)
             while remaining:
-                part = pattern[:min(remaining, len(pattern))]
+                amount = min(remaining, len(pattern))
+                part = rng.randbytes(amount) if size == BLOCK + 1 else pattern[:amount]
                 out.write(part)
                 remaining -= len(part)
         expected = digest(source)
@@ -184,7 +191,8 @@ class Cluster:
             for size in sizes:
                 print(f"tokens={self.token_enabled} checksum={kind} bytes={size}", flush=True)
                 self.read_case(kind, size)
-        self.read_case("CRC32C", 513, "/moonhdfs-test/中文 空格 % 测试.bin")
+        text = ("中文日志 MoonHDFS\n" * 40).encode("utf-8")
+        self.read_case("CRC32C", len(text), "/moonhdfs-test/中文 空格 % 测试.bin", content=text)
         names = [f"entry-{i:02}" for i in range(7)] + ["中文", "space name", "percent%"]
         paths = ["/moonhdfs-test/pages/" + name for name in names]
         self.reference("dfs", "-touchz", *paths)
@@ -217,16 +225,19 @@ class Cluster:
         base = "/moonhdfs-test/writes"
         self.cli("mkdir", self.uri + base + "/nested", user, "--parents")
         self.cli("mkdir", self.uri + base + "/nested", user)
+        self.verify_metadata(base + "/nested", user)
         self.cli("mkdir", self.uri + base + "/missing/leaf", user, ok=False)
         cases = [(size, 3, "CRC32C") for size in [0, 1, 511, 512, 513, BLOCK - 1, BLOCK, BLOCK + 1, 3 * BLOCK + 17]]
         cases += [(size, replicas, kind) for replicas, kind in [(1, "CRC32C"), (3, "CRC32")] for size in [513, 3 * BLOCK + 17]]
         for size, replicas, kind in cases:
             source = self.root / "upload.bin"
             pattern = bytes(range(256)) * 4096
+            rng = random.Random(42)
             with source.open("wb") as out:
                 remaining = size
                 while remaining:
-                    piece = pattern[:min(len(pattern), remaining)]
+                    amount = min(len(pattern), remaining)
+                    piece = rng.randbytes(amount) if size == 3 * BLOCK + 17 else pattern[:amount]
                     out.write(piece)
                     remaining -= len(piece)
             path = base + f"/nested/file-{size}"
@@ -235,13 +246,7 @@ class Cluster:
             self.reference("dfs", "-get", path, restored)
             if source.read_bytes() != restored.read_bytes():
                 raise AssertionError("MoonHDFS upload differs from Hadoop download")
-            actual = dict(part.split("=", 1) for part in self.cli("stat", self.uri + path, user).stdout.decode().split())
-            expected = self.reference("dfs", "-stat", "%b|%a|%u|%g|%Y|%X|%r|%o|%F", path).stdout.decode().strip().split("|")
-            keys = ["length", "permission", "owner", "group", "modification_time", "access_time", "replication", "block_size", "type"]
-            expected[1] = str(int(expected[1], 8))
-            expected[-1] = expected[-1].replace("regular file", "file")
-            if any(actual[key] != value for key, value in zip(keys, expected)):
-                raise AssertionError("metadata differs from Hadoop reference")
+            self.verify_metadata(path, user)
             if size > 3 * BLOCK:
                 self.verify_replicas(path, size, replicas)
             self.cli("put", self.uri + path, user, source, ok=False)
@@ -288,6 +293,16 @@ class Cluster:
             if result.returncode:
                 raise RuntimeError(f"example {sample} failed: {result.stderr.decode(errors='replace')}")
             self.checks.append({"case": "example-" + sample, "passed": True})
+
+    def verify_metadata(self, path, user):
+        actual = dict(part.split("=", 1) for part in self.cli("stat", self.uri + path, user).stdout.decode().split())
+        expected = self.reference("dfs", "-stat", "%b|%a|%u|%g|%Y|%X|%r|%o|%F", path).stdout.decode().strip().split("|")
+        keys = ["length", "permission", "owner", "group", "modification_time", "access_time", "replication", "block_size", "type"]
+        expected[1] = str(int(expected[1], 8))
+        expected[-1] = expected[-1].replace("regular file", "file")
+        if any(actual[key] != value for key, value in zip(keys, expected)):
+            raise AssertionError("metadata differs from Hadoop reference")
+        self.checks.append({"case": "M01-metadata-parity", "path": path, "type": actual["type"]})
 
     def close(self):
         for process in reversed(self.processes):
