@@ -7,6 +7,7 @@ import struct
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 import zlib
 
@@ -155,6 +156,9 @@ class PeerFixture:
         if receive(peer, 3) != b"\x00\x1c\x51":
             raise AssertionError("incorrect READ_BLOCK preamble")
         request = fields(receive_delimited(peer))
+        if self.fault == "timeout":
+            self.stop.wait(10)
+            return
         base = fields(fields(request[1])[1])
         block, token = fields(base[1]), fields(base[2])
         if token[1] != b"id" or token[2] != b"pw" or request[4] != 1:
@@ -213,7 +217,12 @@ class StreamingTests(unittest.TestCase):
                 command = [str(BINARY), "get", peer.uri + path, "hdfs", str(destination)]
                 if offset is not None:
                     command += [str(offset), str(length)]
+                if fault == "timeout":
+                    command += ["--timeout-ms", "2000"]
+                started = time.monotonic()
                 result = subprocess.run(command, capture_output=True, timeout=20)
+                if fault == "timeout":
+                    self.assertLess(time.monotonic() - started, 5)
             if fault or path in {"/missing", "/denied"} or (offset is not None and (
                     offset > len(data) or length > (1 << 64) - 1 - offset)):
                 self.assertNotEqual(result.returncode, 0)
@@ -245,7 +254,7 @@ class StreamingTests(unittest.TestCase):
         self.download(b"abc", offset=1, length=(1 << 64) - 1)
 
     def test_protocol_failures_leave_no_success_file(self):
-        for fault in ["checksum", "sequence", "offset", "truncated", "terminal", "token"]:
+        for fault in ["checksum", "sequence", "offset", "truncated", "terminal", "token", "timeout"]:
             with self.subTest(fault=fault):
                 self.download(bytes(range(256)) * 8 + b"!", fault=fault)
 

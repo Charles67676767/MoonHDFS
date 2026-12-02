@@ -8,3 +8,4 @@ target/
 *.log
 __pycache__/
 *.py[cod]
+docker/*.tar.gz

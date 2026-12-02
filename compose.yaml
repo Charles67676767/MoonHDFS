@@ -1,0 +1,12 @@
+services:
+  verify:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    working_dir: /workspace
+    volumes:
+      - .:/workspace:ro
+      - validation-build:/workspace/_build
+    command: ["bash", "-c", "moon build --target native --deny-warn && python3 tests/hadoop_cluster.py"]
+volumes:
+  validation-build:

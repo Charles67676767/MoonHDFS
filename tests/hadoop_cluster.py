@@ -219,7 +219,7 @@ class Cluster:
                     remaining -= len(piece)
             path = base + f"/nested/file-{size}"
             self.cli("put", self.uri + path, user, source, "--replication", replicas, "--checksum", kind)
-            restored = self.root / f"written-{size}.bin"
+            restored = self.root / f"written-{size}-{replicas}-{kind}.bin"
             self.reference("dfs", "-get", path, restored)
             if source.read_bytes() != restored.read_bytes():
                 raise AssertionError("MoonHDFS upload differs from Hadoop download")
