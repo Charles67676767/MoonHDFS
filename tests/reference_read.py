@@ -86,7 +86,7 @@ class PeerFixture:
                             handler(peer)
                     except EOFError:
                         pass
-                    except (BrokenPipeError, ConnectionResetError):
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                         if not self.fault:
                             self.failures.append(AssertionError("unexpected client disconnect"))
                     except BaseException as error:
