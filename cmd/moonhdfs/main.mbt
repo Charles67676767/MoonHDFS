@@ -147,7 +147,7 @@ async fn run() -> Unit {
         raise @client.NotFound(endpoint.path)
       }
       println(
-        "length=\{status.length} permission=\{status.permission} owner=\{status.owner} group=\{status.group}",
+        "length=\{status.length} permission=\{status.permission} owner=\{status.owner} group=\{status.group} modification_time=\{status.modification_time} access_time=\{status.access_time} replication=\{status.replication} block_size=\{status.block_size}",
       )
     }
     "ls" => {

@@ -206,6 +206,8 @@ class Cluster:
         user = getpass.getuser()
         base = "/moonhdfs-test/writes"
         self.cli("mkdir", self.uri + base + "/nested", user, "--parents")
+        self.cli("mkdir", self.uri + base + "/nested", user)
+        self.cli("mkdir", self.uri + base + "/missing/leaf", user, ok=False)
         cases = [(size, 3, "CRC32C") for size in [0, 1, 511, 512, 513, BLOCK - 1, BLOCK, BLOCK + 1, 3 * BLOCK + 17]]
         cases += [(size, replicas, kind) for replicas, kind in [(1, "CRC32C"), (3, "CRC32")] for size in [513, 3 * BLOCK + 17]]
         for size, replicas, kind in cases:
@@ -223,6 +225,12 @@ class Cluster:
             self.reference("dfs", "-get", path, restored)
             if source.read_bytes() != restored.read_bytes():
                 raise AssertionError("MoonHDFS upload differs from Hadoop download")
+            actual = dict(part.split("=", 1) for part in self.cli("stat", self.uri + path, user).stdout.decode().split())
+            expected = self.reference("dfs", "-stat", "%b|%a|%u|%g|%Y|%X|%r|%o", path).stdout.decode().strip().split("|")
+            keys = ["length", "permission", "owner", "group", "modification_time", "access_time", "replication", "block_size"]
+            expected[1] = str(int(expected[1], 8))
+            if any(actual[key] != value for key, value in zip(keys, expected)):
+                raise AssertionError("metadata differs from Hadoop reference")
             if size > 3 * BLOCK:
                 fsck = self.reference("fsck", path, "-files", "-blocks", "-locations")
                 if b"HEALTHY" not in fsck.stdout or f"Live_repl={replicas}".encode() not in fsck.stdout:
@@ -239,6 +247,10 @@ class Cluster:
         if result.stdout != b"new contents":
             raise AssertionError("explicit overwrite did not replace content")
         self.cli("rm", self.uri + base, user, ok=False)
+        self.cli("mkdir", self.uri + base + "/target", user)
+        self.cli("mv", self.uri + base + "/nested", user, base + "/target", ok=False)
+        self.cli("mv", self.uri + base + "/nested", user, base + "/renamed")
+        self.cli("mkdir", self.uri + base + "/overwrite", user, ok=False)
         self.cli("rm", self.uri + base, user, "--recursive")
         self.cli("rm", self.uri + base, user, "--recursive", ok=False)
         samples = base + "-samples"
@@ -255,6 +267,8 @@ class Cluster:
         self.checks.append({"case": "S01-aggregation-read-process-write", "passed": True})
         self.cli("rm", self.uri + samples, user, "--recursive")
         self.cli("rm", self.uri + samples + "-result", user)
+        from fault_proxy import check_uncertain_writes
+        check_uncertain_writes(self)
 
     def close(self):
         for process in reversed(self.processes):
