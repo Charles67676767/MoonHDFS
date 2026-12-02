@@ -8,8 +8,8 @@ MoonHDFS 面向需要访问 Hadoop Distributed File System 的 MoonBit 程序，
 NameNode RPC 和 DataNode 数据传输协议完成文件访问，不要求应用嵌入 Java 客户端或
 Rust 存储运行时。
 
-**当前版本为 0.1.1，处于 pre-alpha 阶段。** 已提供原生元数据客户端、完整/范围
-流式读取和下载 CLI。写入及其余验收项仍待完成；目前不应作为生产 HDFS 客户端
+**当前开发版本为 0.1.2。** 已提供原生元数据客户端、完整/范围流式读取、流式写入
+和基本文件管理。工程验收正在进行；目前不应作为生产 HDFS 客户端
 使用。协议参考基线为 Apache Hadoop 3.4.2。变更见 [CHANGELOG](CHANGELOG.md)，
 版本递增规则见 [版本约定](docs/VERSIONING.md)。
 
@@ -39,7 +39,8 @@ Windows 原生和 WasmGC/JavaScript 纯协议包按各自验证范围检查，�
 | CRC32 / CRC32C | 增量计算、逐块校验、末尾短块及损坏检测 |
 | 文件流式读取与范围读取 | 已实现异步回调背压、跨块读取及范围裁剪；失败关闭连接，不自动重试 |
 | CLI | `--version`、`--help`、`stat`、`ls`、`get`；下载拒绝覆盖本地文件，成功后才置为最终输出 |
-| 创建写入、创建目录、重命名和删除 | 首个完整版本必需，待实现 |
+| 创建写入 | 已实现创建、分块流水线、1/3 副本、确认、续租、完成及显式覆盖 |
+| 创建目录、重命名和删除 | 已实现递归选项、精确目标重命名、冲突与缺失结果 |
 | 追加、截断、HA、Kerberos / SASL、加密传输 | 后续版本，不在首个完整版本验收范围内 |
 
 `wire`、`config`、`ipc`、`namenode`、`checksum`、`datanode` 是可用于 native、
@@ -78,6 +79,10 @@ moon run cmd/moonhdfs --target native -- stat hdfs://localhost:8020/data/example
 moon run cmd/moonhdfs --target native -- ls hdfs://localhost:8020/data hdfs
 moon run cmd/moonhdfs --target native -- get hdfs://localhost:8020/data/example.txt hdfs example.txt
 moon run cmd/moonhdfs --target native -- get hdfs://localhost:8020/data/example.txt hdfs slice.bin 513 1024
+moon run cmd/moonhdfs --target native -- mkdir hdfs://localhost:8020/data/new hdfs --parents
+moon run cmd/moonhdfs --target native -- put hdfs://localhost:8020/data/new/input hdfs local.txt --replication 3 --checksum CRC32C
+moon run cmd/moonhdfs --target native -- mv hdfs://localhost:8020/data/new/input hdfs /data/new/renamed
+moon run cmd/moonhdfs --target native -- rm hdfs://localhost:8020/data/new hdfs --recursive
 ```
 
 将地址、端口、路径和有效用户名替换为测试集群的实际配置。该命令直接连接
@@ -85,6 +90,11 @@ NameNode RPC 端口，不是 WebHDFS HTTP 接口；SIMPLE 用户名不提供密�
 最后一条命令读取 offset=513、length=1024 的范围，超过文件末尾时返回剩余内容。
 `get` 的目标文件必须不存在；传输失败尝试清理本次临时文件，成功后才重命名为目标。
 原有 `cmd/stat` 示例继续保留。
+
+通用连接超时可用 `--timeout-ms 2000` 配置。写入默认拒绝覆盖，只有显式
+`--overwrite` 才替换现有文件。写入异常可能发生在服务端已接受部分数据或完成
+之后，应查询目标状态再决定清理或重新发起操作；客户端不自动重试有副作用的操作。
+三个可运行的完整工作流见 [examples](examples/README.md)。
 
 ## 库使用示例
 
@@ -165,9 +175,25 @@ python tests/hadoop_cluster.py
 ```
 
 脚本只启动和停止自身测试进程，状态位于 `_build/hadoop-validation/`。尚未验证的
-完整交付项包括写入、文件管理修改、1 GiB 资源边界、Docker Compose 和包发布，当前尚未完成
+完整验证结果由 CI 的 `report.json`、`resources.json` 和容器日志确认；包发布仍暂缓，当前尚未完成
 [最终验收](docs/ACCEPTANCE.md)。协议范围、参考来源与现有限制见
 [协议说明](docs/PROTOCOL.md)，开发顺序见 [路线图](docs/ROADMAP.md)。
+
+## Docker Compose 复现
+
+需要 Docker Engine 和 Docker Compose。先从 Apache 官方站点下载 Hadoop 3.4.2：
+
+```sh
+curl -fL https://dlcdn.apache.org/hadoop/common/hadoop-3.4.2/hadoop-3.4.2.tar.gz -o docker/hadoop-3.4.2.tar.gz
+docker compose up --build --abort-on-container-exit --exit-code-from verify
+docker compose down -v
+```
+
+构建会验证分发包 SHA-512；Java 11 基础镜像以内容摘要固定。测试在一个隔离容器
+内启动一个 NameNode 和三个独立 DataNode 进程，不发布宿主端口。源码只读挂载，
+构建和集群数据存放在命名卷；`down -v` 清理本项目测试容器及命名卷。
+Native Linux CI 另外运行 `python tests/acceptance_resources.py`，测量 release 构建
+1 GiB 上传/下载内存，并验证生命周期、取消和续租；Docker 任务复现功能与故障矩阵。
 
 ## 许可证与参考
 
