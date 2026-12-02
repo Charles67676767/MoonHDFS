@@ -31,6 +31,14 @@ def main():
             ("upload", ["put", path, user, str(source)]),
             ("download", ["get", path, user, str(cluster.root / "download.bin")]),
         ]:
+            if direction == "download":
+                restored = cluster.root / "hadoop-reference.bin"
+                cluster.reference("dfs", "-get", "/resource/file", restored)
+                if h.digest(restored) != expected:
+                    raise AssertionError("Hadoop reference bytes mismatch")
+                restored.unlink()
+                cluster.reference("dfs", "-rm", "-skipTrash", "/resource/file")
+                cluster.reference("dfs", "-put", source, "/resource/file")
             measure = cluster.root / f"{direction}-rss.txt"
             result = subprocess.run(["/usr/bin/time", "-f", "%M", "-o", str(measure), str(h.BINARY), *args], capture_output=True, timeout=600)
             if result.returncode:
@@ -41,11 +49,6 @@ def main():
                 raise AssertionError(f"{direction} exceeded 256 MiB RSS")
         if h.digest(cluster.root / "download.bin") != expected:
             raise AssertionError("large file round trip mismatch")
-        restored = cluster.root / "hadoop-reference.bin"
-        cluster.reference("dfs", "-get", "/resource/file", restored)
-        if h.digest(restored) != expected:
-            raise AssertionError("Hadoop reference bytes mismatch")
-        restored.unlink()
         lifecycle = h.ROOT / "_build/native/release/build/cmd/lifecycle/lifecycle.exe"
         result = subprocess.run([str(lifecycle), path, user], capture_output=True, timeout=180)
         if result.returncode:

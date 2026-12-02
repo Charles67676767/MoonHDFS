@@ -146,6 +146,12 @@ async fn run() -> Unit {
       guard client.stat(endpoint.path) is Some(status) else {
         raise @client.NotFound(endpoint.path)
       }
+      let kind = match status.file_type {
+        @namenode.Directory => "directory"
+        @namenode.File => "file"
+        @namenode.Symlink => "symlink"
+      }
+      println("type=\{kind}")
       println(
         "length=\{status.length} permission=\{status.permission} owner=\{status.owner} group=\{status.group} modification_time=\{status.modification_time} access_time=\{status.access_time} replication=\{status.replication} block_size=\{status.block_size}",
       )

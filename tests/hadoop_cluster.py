@@ -186,10 +186,11 @@ class Cluster:
                 print(f"tokens={self.token_enabled} checksum={kind} bytes={size}", flush=True)
                 self.read_case(kind, size)
         self.read_case("CRC32C", 513, "/moonhdfs-test/中文 空格 % 测试.bin")
-        paths = [f"/moonhdfs-test/pages/entry-{i:02}" for i in range(10)]
+        names = [f"entry-{i:02}" for i in range(7)] + ["中文", "space name", "percent%"]
+        paths = ["/moonhdfs-test/pages/" + name for name in names]
         self.reference("dfs", "-touchz", *paths)
         listed = self.cli("ls", self.uri + "/moonhdfs-test/pages", "reader")
-        if listed.stdout.splitlines() != [f"entry-{i:02}".encode() for i in range(10)]:
+        if listed.stdout.splitlines() != [name.encode() for name in sorted(names)]:
             raise AssertionError("real directory pagination lost or duplicated entries")
         denied = "/moonhdfs-test/denied"
         self.reference("dfs", "-touchz", denied)
@@ -226,9 +227,10 @@ class Cluster:
             if source.read_bytes() != restored.read_bytes():
                 raise AssertionError("MoonHDFS upload differs from Hadoop download")
             actual = dict(part.split("=", 1) for part in self.cli("stat", self.uri + path, user).stdout.decode().split())
-            expected = self.reference("dfs", "-stat", "%b|%a|%u|%g|%Y|%X|%r|%o", path).stdout.decode().strip().split("|")
-            keys = ["length", "permission", "owner", "group", "modification_time", "access_time", "replication", "block_size"]
+            expected = self.reference("dfs", "-stat", "%b|%a|%u|%g|%Y|%X|%r|%o|%F", path).stdout.decode().strip().split("|")
+            keys = ["length", "permission", "owner", "group", "modification_time", "access_time", "replication", "block_size", "type"]
             expected[1] = str(int(expected[1], 8))
+            expected[-1] = expected[-1].replace("regular file", "file")
             if any(actual[key] != value for key, value in zip(keys, expected)):
                 raise AssertionError("metadata differs from Hadoop reference")
             if size > 3 * BLOCK:
@@ -247,9 +249,12 @@ class Cluster:
         if result.stdout != b"new contents":
             raise AssertionError("explicit overwrite did not replace content")
         self.cli("rm", self.uri + base, user, ok=False)
+        self.cli("put", self.uri + base + "/nested/keep", user, source)
         self.cli("mkdir", self.uri + base + "/target", user)
         self.cli("mv", self.uri + base + "/nested", user, base + "/target", ok=False)
         self.cli("mv", self.uri + base + "/nested", user, base + "/renamed")
+        if self.reference("dfs", "-cat", base + "/renamed/keep").stdout != source.read_bytes():
+            raise AssertionError("nonempty directory rename changed file data")
         self.cli("mkdir", self.uri + base + "/overwrite", user, ok=False)
         self.cli("rm", self.uri + base, user, "--recursive")
         self.cli("rm", self.uri + base, user, "--recursive", ok=False)

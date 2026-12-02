@@ -67,7 +67,10 @@ pub fn write_packet(
   last : Bool,
   kind : @checksum.Kind,
 ) -> Bytes raise @wire.WireError {
-  if data.length() > 65536 || (last && !data.is_empty()) {
+  if offset > 0x7fffffffffffffffUL ||
+    sequence > 0x7fffffffffffffffUL ||
+    data.length() > 65536 ||
+    (last && !data.is_empty()) {
     raise @wire.Malformed("invalid write packet")
   }
   let header = @wire.Encoder::new()

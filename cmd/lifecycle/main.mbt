@@ -49,6 +49,31 @@ async fn main {
     }
   })
   |> ignore
+  for i in 0..<10 {
+    let mut started = false
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let cancelled_writer = @client.Client::connect(args[1], args[2])
+        defer cancelled_writer.close()
+        cancelled_writer.write(endpoint.path + ".cancel-\{i}", () => {
+          started = true
+          @async.sleep(60000)
+          None
+        })
+        |> ignore
+      })
+      @async.with_timeout(2000, () => {
+        while !started {
+          @async.sleep(1)
+        }
+      })
+      group.return_immediately()
+    })
+  }
+  let after_cancel = @fs.readdir("/proc/self/fd").length()
+  if after_cancel > before + 5 {
+    raise @client.Unsupported("cancelled writers leaked descriptors")
+  }
   println(
     "lifecycle passed: descriptors before=\{before} after=\{after}; 100 writes; cancellation; renewal",
   )

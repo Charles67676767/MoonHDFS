@@ -143,6 +143,9 @@ pub async fn Client::write(
           }
           if !packet.is_empty() {
             let data = Bytes::from_array(packet)
+            if total > 0x7fffffffffffffffUL - data.length().to_uint64() {
+              raise InvalidRange
+            }
             @async.with_timeout(self.timeout_ms, () => {
               peer.write(
                 @datanode.write_packet(data, offset, sequence, false, checksum),
